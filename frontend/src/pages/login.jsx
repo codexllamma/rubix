@@ -1,15 +1,57 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Tilt from 'react-parallax-tilt';
-import { motion } from 'framer-motion';
+import { motion, useMotionValue, useSpring, useMotionTemplate } from 'framer-motion';
+import SmokeLogo from '../components/ui/SmokeLogo';
 
-const LoginPage = () => {
+const login = () => {
   const navigate = useNavigate();
+  const cardRef = useRef(null);
   
+  // 1. Setup Motion Values for Mouse Position
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+
+  // Smooth out the movement
+  const springConfig = { damping: 20, stiffness: 150 };
+  const smoothX = useSpring(mouseX, springConfig);
+  const smoothY = useSpring(mouseY, springConfig);
+
+  const background = useMotionTemplate`
+    radial-gradient(
+      600px circle at ${smoothX}px ${smoothY}px,
+      rgba(59, 130, 246, 0.15),
+      transparent 80%
+    )
+  `;
+
+  const handleMouseMove = (e) => {
+    if (!cardRef.current) return;
+    const { left, top } = cardRef.current.getBoundingClientRect();
+    mouseX.set(e.clientX - left);
+    mouseY.set(e.clientY - top);
+  };
+
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: { staggerChildren: 0.15, delayChildren: 2.5 }
+    }
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 20, filter: 'blur(10px)' },
+    visible: { 
+      opacity: 1, y: 0, filter: 'blur(0px)',
+      transition: { duration: 0.8, ease: "easeOut" }
+    }
+  };
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -20,13 +62,11 @@ const LoginPage = () => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
-
     if (!formData.email || !formData.password) {
       setError('Please fill in all fields');
       setIsLoading(false);
       return;
     }
-
     try {
       await new Promise((resolve) => setTimeout(resolve, 800));
       const email = formData.email.toLowerCase();
@@ -41,151 +81,108 @@ const LoginPage = () => {
   };
 
   return (
-    // 1. MAIN CONTAINER
-    <div className="min-h-screen w-full flex items-center justify-center font-sans p-4 relative bg-slate-200 overflow-hidden">
-      
-      {/* 2. BACKGROUND LAYER (Strictly isolated behind content) */}
-      <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden">
-        {/* Top Left Blob - Blue */}
-        <div className="absolute top-[-10%] left-[-10%] w-[800px] h-[800px] bg-blue-400/20 rounded-full blur-[120px] mix-blend-multiply animate-pulse-slow" />
-        
-        {/* Bottom Right Blob - Indigo */}
-        <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-indigo-400/20 rounded-full blur-[100px] mix-blend-multiply animate-pulse-slow delay-1000" />
-        
-        {/* Removed the center white blob because it was causing the "fog/blur" effect over the card */}
-      </div>
-
-      {/* 3. CONTENT LAYER (Strictly on top) */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.9, y: 30 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.8, type: "spring", bounce: 0.4 }}
-        className="relative z-50 w-full max-w-[420px]" 
+    // REMOVED: The outer "min-h-screen" div and background blobs.
+    // This allows the component to just be the "Card" itself.
+    
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, filter: "blur(10px)" }} // Added smooth exit animation
+      transition={{ duration: 0.8 }}
+      className="relative z-50 w-full max-w-[420px]" 
+    >
+      <Tilt 
+        tiltMaxAngleX={2} 
+        tiltMaxAngleY={2} 
+        perspective={1000} 
+        transitionSpeed={1500}
+        className="preserve-3d"
       >
-        <Tilt 
-          tiltMaxAngleX={3} 
-          tiltMaxAngleY={3} 
-          perspective={1000} 
-          transitionSpeed={1500}
-          scale={1.02}
-          className="preserve-3d"
+        <div 
+          ref={cardRef}
+          onMouseMove={handleMouseMove}
+          className="group relative p-10 rounded-[35px] overflow-hidden bg-white/30 backdrop-blur-[40px] border border-white/60 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)]"
         >
-          <div className={`
-            relative p-10 rounded-[35px] overflow-hidden
-            /* GLASS MATERIAL */
-            bg-white/40 backdrop-blur-[20px]
-            /* BORDER */
-            border border-white/60
-            /* SHADOW */
-            shadow-[0_20px_40px_-10px_rgba(0,0,0,0.15)]
-          `}>
-            
-            {/* Glossy Sheen Overlay */}
-            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-white/60 via-transparent to-transparent pointer-events-none" />
+          {/* Gaze Glow */}
+          <motion.div
+            className="pointer-events-none absolute -inset-px z-10 opacity-0 transition duration-300 group-hover:opacity-100"
+            style={{ background }}
+          />
+          
+          <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-white/40 via-transparent to-transparent pointer-events-none" />
 
-            {/* Header */}
-            <div className="text-center mb-8 relative z-20">
-              <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white/70 border border-white shadow-sm mb-5 backdrop-blur-xl">
-                <span className="text-4xl drop-shadow-sm">🛡️</span>
-              </div>
-              <h2 className="text-3xl font-extrabold text-slate-800 tracking-tight">
-                Rubix<span className="text-blue-600">AI</span>
-              </h2>
-              <p className="text-slate-500 font-medium text-sm mt-2">Secure Examination Portal</p>
-            </div>
-
-            {error && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm mb-6 text-center font-medium"
-              >
-                {error}
-              </motion.div>
-            )}
-
-            <form onSubmit={handleSubmit} className="relative z-20 space-y-5">
-              
-              {/* INPUTS - High Contrast for Readability */}
-              <div className="space-y-1.5 group">
-                <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Email Address</label>
-                <div className="relative">
-                  <input
-                    type="email"
-                    name="email"
-                    className="
-                      w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-200
-                      bg-white/60 border border-white/50
-                      hover:bg-white/90 hover:border-white
-                      focus:bg-white focus:border-blue-500/50 focus:shadow-[0_4px_20px_rgba(59,130,246,0.1)]
-                      placeholder:text-slate-400
-                    "
-                    value={formData.email}
-                    onChange={handleChange}
-                    placeholder="name@university.edu"
-                    autoComplete="email"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5 group">
-                <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Password</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    name="password"
-                    className="
-                      w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-200
-                      bg-white/60 border border-white/50
-                      hover:bg-white/90 hover:border-white
-                      focus:bg-white focus:border-blue-500/50 focus:shadow-[0_4px_20px_rgba(59,130,246,0.1)]
-                      placeholder:text-slate-400
-                    "
-                    value={formData.password}
-                    onChange={handleChange}
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-blue-600 transition-colors"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? 'HIDE' : 'SHOW'}
-                  </button>
-                </div>
-              </div>
-
-              {/* BUTTON */}
-              <div className="pt-2">
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  type="submit"
-                  disabled={isLoading}
-                  className={`
-                    w-full py-4 rounded-2xl text-[15px] font-bold text-white shadow-lg shadow-blue-500/20 relative overflow-hidden
-                    bg-gradient-to-r from-blue-600 to-indigo-600
-                    transition-all duration-300 border-t border-white/20
-                    ${isLoading ? 'opacity-70 cursor-wait' : 'hover:shadow-blue-500/40 hover:brightness-110'}
-                  `}
-                >
-                  {isLoading ? 'Verifying Credentials...' : 'Sign In'}
-                </motion.button>
-              </div>
-
-              {/* FOOTER */}
-              <div className="text-center">
-                <a href="#" className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors duration-300">
-                  Forgot Password?
-                </a>
-              </div>
-
-            </form>
+          {/* Logo Section */}
+          <div className="text-center mb-8 relative z-20">
+            <SmokeLogo />
           </div>
-        </Tilt>
-      </motion.div>
-    </div>
+
+          {/* Form Elements */}
+          <motion.form 
+            variants={containerVariants}
+            initial="hidden"
+            animate="visible"
+            onSubmit={handleSubmit} 
+            className="relative z-20 space-y-5"
+          >
+            {/* Email Input */}
+            <motion.div variants={itemVariants} className="space-y-1.5 group/input">
+              <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Email Address</label>
+              <input
+                type="email"
+                name="email"
+                className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="name@university.edu"
+              />
+            </motion.div>
+
+            {/* Password Input */}
+            <motion.div variants={itemVariants} className="space-y-1.5 group/input">
+              <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Password</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-blue-600"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? 'HIDE' : 'SHOW'}
+                </button>
+              </div>
+            </motion.div>
+
+            {/* Submit Button */}
+            <motion.div variants={itemVariants} className="pt-2">
+              <motion.button
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-4 rounded-2xl text-[15px] font-bold text-white shadow-lg bg-gradient-to-r from-blue-600 to-indigo-600 transition-all border-t border-white/20"
+              >
+                {isLoading ? 'Verifying...' : 'Sign In'}
+              </motion.button>
+            </motion.div>
+
+            {/* Footer */}
+            <motion.div variants={itemVariants} className="text-center">
+              <a href="#" className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
+                Forgot Password?
+              </a>
+            </motion.div>
+          </motion.form>
+        </div>
+      </Tilt>
+    </motion.div>
   );
 };
 
-export default LoginPage;
+export default login;
