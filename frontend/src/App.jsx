@@ -4,9 +4,8 @@ import LandingPage from './pages/Landingpage'; // <--- Import your new Landing P
 import Student from './pages/Student';
 import Proctor from './pages/Proctor';
 import Exam from './pages/Exam';
-
-// Note: You can remove the direct import of LoginPage here 
-// because LandingPage now imports and displays it internally.
+import Dashboard from './pages/Dashboard';
+import TestingRules from './pages/testingRules';
 
 function App() {
   return (
@@ -18,7 +17,9 @@ function App() {
         {/* 2. Protected Routes (Accessed after successful login) */}
         <Route path="/student" element={<Student />} />
         <Route path="/proctor" element={<Proctor />} />
-        <Route path="/exam" element={<Exam />} />
+        <Route path='/dashboard' element={<Dashboard />} />
+        <Route path="/exam" element={<Exam/>}></Route>
+        <Route path="/testingRules" element={<TestingRules/>}></Route>
       </Routes>
     </Router>
   );
