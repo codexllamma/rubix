@@ -1,11 +1,8 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-import json
-import base64
-import cv2
+import json, base64, cv2, io
 import numpy as np
 import mediapipe as mp
-import io
 from PIL import Image
 from scipy.spatial import distance as dist
 
@@ -19,136 +16,85 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- 1. HELPER FUNCTIONS FOR GEOMETRY ---
-def calculate_mar(landmarks):
-    # MediaPipe Mouth Indices (Upper and Lower lips)
-    # Upper Inner: 13, Lower Inner: 14
-    # Left Corner: 78, Right Corner: 308
-    
-    # Vertical distance
-    A = dist.euclidean(landmarks[13], landmarks[14])
-    # Horizontal distance
-    B = dist.euclidean(landmarks[78], landmarks[308])
-    
-    if B == 0: return 0
-    return A / B
+# AI Setup
+mp_face_mesh = mp.solutions.face_mesh
+face_mesh = mp_face_mesh.FaceMesh(static_image_mode=False, max_num_faces=2, refine_landmarks=True)
 
-# --- 2. CONNECTION MANAGER ---
 class ConnectionManager:
     def __init__(self):
-        self.active_connections: set[WebSocket] = set()
+        self.active_students: dict[str, WebSocket] = {}
+        self.proctor: WebSocket = None
 
-    async def connect(self, websocket: WebSocket):
+    async def connect(self, websocket: WebSocket, client_id: str):
         await websocket.accept()
-        self.active_connections.add(websocket)
-        print(f"✅ New connection. Current pool: {len(self.active_connections)}")
+        if client_id == "proctor":
+            self.proctor = websocket
+            print("👨‍🏫 Proctor Connected")
+        else:
+            self.active_students[client_id] = websocket
+            print(f"🎓 Student {client_id} Connected")
 
-    def disconnect(self, websocket: WebSocket):
-        self.active_connections.discard(websocket)
-        print(f"❌ Disconnect. Current pool: {len(self.active_connections)}")
+    def disconnect(self, client_id: str):
+        if client_id == "proctor":
+            self.proctor = None
+        else:
+            self.active_students.pop(client_id, None)
 
-    async def broadcast(self, message: dict):
-        for connection in list(self.active_connections):
+    async def send_to_proctor(self, message: dict):
+        if self.proctor:
             try:
-                await connection.send_json(message)
-            except Exception:
-                self.active_connections.discard(connection)
+                await self.proctor.send_json(message)
+            except:
+                self.proctor = None
 
 manager = ConnectionManager()
 
-# --- 3. MEDIAPIPE SETUP ---
-mp_face_mesh = mp.solutions.face_mesh
-face_mesh = mp_face_mesh.FaceMesh(
-    static_image_mode=False, 
-    max_num_faces=2, 
-    refine_landmarks=True
-)
-
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
-    await manager.connect(websocket)
+@app.websocket("/ws/{client_id}")
+async def websocket_endpoint(websocket: WebSocket, client_id: str):
+    await manager.connect(websocket, client_id)
     try:
         while True:
-            data = await websocket.receive_text()
-            message = json.loads(data)
+            # 1. Use generic receive to handle Bytes or Text
+            message = await websocket.receive()
             
-            if 'image' in message:
-                try:
-                    # PIL DECODING (Stable)
-                    encoded_data = message['image'].split(',')[1]
-                    image_bytes = base64.b64decode(encoded_data)
-                    pil_image = Image.open(io.BytesIO(image_bytes))
-                    rgb_frame = np.array(pil_image)
-                    
-                    if rgb_frame.shape[2] == 4:
-                        rgb_frame = cv2.cvtColor(rgb_frame, cv2.COLOR_RGBA2RGB)
+            # 2. Handle Student Binary Frames
+            if "bytes" in message:
+                image_bytes = message["bytes"]
+                pil_image = Image.open(io.BytesIO(image_bytes))
+                frame = np.array(pil_image)
+                if frame.shape[2] == 4: frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2RGB)
 
-                except Exception as e:
-                    print(f"🚨 Decode Error: {e}")
-                    continue
-
-                # PROCESS FRAME
-                results = face_mesh.process(rgb_frame)
-
-                # ANALYSIS LOGIC
-                risk_level = "LOW"
-                status_msg = "Candidate Present"
-                num_faces = 0
+                # AI Analysis
+                results = face_mesh.process(frame)
+                risk_level, status_msg = "LOW", "Candidate Present"
                 
                 if results.multi_face_landmarks:
-                    num_faces = len(results.multi_face_landmarks)
-                    
-                    if num_faces > 1:
-                        risk_level = "HIGH"
-                        status_msg = "MULTIPLE FACES DETECTED"
+                    if len(results.multi_face_landmarks) > 1:
+                        risk_level, status_msg = "HIGH", "MULTIPLE FACES"
                     else:
-                        # Get landmarks for the single face
-                        mesh_points = results.multi_face_landmarks[0].landmark
-                        
-                        # Convert specific landmarks to (x, y) tuples for calculation
-                        # We need pixel coordinates? No, euclidean dist works on relative (0-1) too for ratios!
-                        def to_tuple(idx):
-                            return (mesh_points[idx].x, mesh_points[idx].y)
-
-                        # 1. Head Turn Check
-                        nose = mesh_points[1]
-                        l_eye = mesh_points[33]
-                        r_eye = mesh_points[263]
-                        eye_center = (l_eye.x + r_eye.x) / 2
-                        
-                        if abs(nose.x - eye_center) > 0.05:
-                            risk_level = "HIGH"
-                            status_msg = "LOOKING AWAY"
-                        
-                        # 2. Talking Check (Mouth Aspect Ratio)
-                        # We pass the full landmark list to our helper, but we need to convert points first?
-                        # Actually, let's just do it inline for speed to avoid re-mapping everything
-                        
-                        # Upper lip (13) to Lower lip (14)
-                        A = dist.euclidean((mesh_points[13].x, mesh_points[13].y), (mesh_points[14].x, mesh_points[14].y))
-                        # Left corner (78) to Right corner (308)
-                        B = dist.euclidean((mesh_points[78].x, mesh_points[78].y), (mesh_points[308].x, mesh_points[308].y))
-                        
-                        mar = A / B if B != 0 else 0
-                        
-                        # Threshold: > 0.4 usually means mouth is open/talking
-                        if mar > 0.5: 
-                            risk_level = "HIGH"
-                            status_msg = "TALKING DETECTED"
-
+                        pts = results.multi_face_landmarks[0].landmark
+                        eye_center = (pts[33].x + pts[263].x) / 2
+                        # Head Turn
+                        if abs(pts[1].x - eye_center) > 0.05:
+                            risk_level, status_msg = "HIGH", "LOOKING AWAY"
+                        # Talking
+                        A = dist.euclidean((pts[13].x, pts[13].y), (pts[14].x, pts[14].y))
+                        B = dist.euclidean((pts[78].x, pts[78].y), (pts[308].x, pts[308].y))
+                        if (A / B if B != 0 else 0) > 0.5:
+                            risk_level, status_msg = "HIGH", "TALKING DETECTED"
                 else:
-                    risk_level = "HIGH"
-                    status_msg = "CANDIDATE MISSING"
+                    risk_level, status_msg = "HIGH", "CANDIDATE MISSING"
 
-                # BROADCAST
-                await manager.broadcast({
-                    "value": status_msg, 
+                # Forward to Proctor
+                await manager.send_to_proctor({
+                    "student_id": client_id,
+                    "value": status_msg,
                     "risk": risk_level,
-                    "faces": num_faces
+                    "snapshot": base64.b64encode(image_bytes).decode('utf-8') if risk_level == "HIGH" else None
                 })
 
     except WebSocketDisconnect:
-        manager.disconnect(websocket)
+        manager.disconnect(client_id)
     except Exception as e:
-        print(f"Global Loop Error: {e}")
-        manager.disconnect(websocket)
+        print(f"Loop Error: {e}")
+        manager.disconnect(client_id)

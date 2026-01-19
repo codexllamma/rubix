@@ -6,137 +6,139 @@ const Proctor = () => {
   const socketRef = useRef(null);
   const [isConnected, setIsConnected] = useState(false);
 
-  useEffect(() => {
-    const connect = () => {
-      const socket = new WebSocket('ws://127.0.0.1:8000/ws');
-      socketRef.current = socket;
+ useEffect(() => {
+  let isMounted = true;
+  let socket = null;
 
-      socket.onopen = () => {
+  const connect = () => {
+    // Only attempt connection if component is mounted
+    if (!isMounted) return;
+
+    console.log("🔌 Attempting Proctor Connection...");
+    socket = new WebSocket('ws://127.0.0.1:8000/ws/proctor');
+    socketRef.current = socket;
+
+    socket.onopen = () => {
+      if (isMounted) {
+        console.log("✅ Proctor Dashboard Connected");
         setIsConnected(true);
-        addLog({ value: "System Connected - Monitoring Started", risk: "LOW" });
-      };
+      }
+    };
 
-      socket.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.value) addLog(data);
-        } catch (err) {
-          console.error("Parse error:", err);
+    socket.onmessage = (event) => {
+      if (!isMounted) return;
+      try {
+        const data = JSON.parse(event.data);
+        // Ensure data exists before processing
+        if (data) {
+          const newLog = {
+            ...data,
+            id: Date.now(),
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          };
+          setLogs((prev) => [newLog, ...prev].slice(0, 50));
         }
-      };
+      } catch (err) {
+        console.error("❌ Parse error:", err);
+      }
+    };
 
-      socket.onclose = () => {
+    socket.onclose = () => {
+      if (isMounted) {
+        console.log("⚠️ Proctor WebSocket Closed");
         setIsConnected(false);
-        addLog({ value: "System Disconnected", risk: "HIGH" });
-      };
+      }
     };
 
-    connect();
-    return () => {
-      if (socketRef.current) socketRef.current.close();
+    socket.onerror = (error) => {
+      console.error("❌ WebSocket Error:", error);
     };
-  }, []);
-
-  const addLog = (data) => {
-    const newLog = {
-      ...data,
-      id: Date.now(),
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-    };
-    setLogs((prev) => [newLog, ...prev]);
   };
 
-  const currentStatus = logs.length > 0 ? logs[0] : { value: "Waiting for Stream...", risk: "LOW" };
-  const isHighRisk = currentStatus.risk === 'HIGH';
+  connect();
+
+  return () => {
+    console.log("🧹 Cleaning up Proctor Socket");
+    isMounted = false;
+    if (socket) {
+      // Check readyState to avoid closing an already closing/closed connection
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close();
+      }
+    }
+  };
+}, []);
+
+  const currentStatus = logs[0] || { value: "Waiting for Stream...", risk: "LOW" };
 
   return (
-    
-    // 1. Changed bg to slate-950 to match your glass navbar theme better
     <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
-      
-      {/* 2. ENSURE NAVBAR IS FIXED (This should also be handled inside Navbar.js) */}
-         <Navbar isConnected={isConnected} />
-      
+      <Navbar isConnected={isConnected} />
 
-      {/* 3. ADD PT-24 (Top Padding) to prevent content from going under the navbar */}
-      <main className="pt-28 pb-8 px-8 grid grid-cols-[400px_1fr] gap-8 max-w-[1400px] mx-auto w-full box-border">
+      <main className="pt-28 pb-8 px-8 grid grid-cols-[420px_1fr] gap-8 max-w-[1500px] mx-auto w-full">
         
-        {/* LEFT: Live Status Panel */}
+        {/* LEFT: Live Status Focus */}
         <section className="flex flex-col">
-          <div className={`
-            sticky top-24 h-[500px] rounded-2xl p-8 shadow-md flex flex-col justify-between border transition-all duration-300
-            ${isHighRisk 
-              ? 'bg-gradient-to-b from-white to-red-50 border-red-200 border-l-[5px] border-l-red-600' 
-              : 'bg-gradient-to-b from-white to-emerald-50 border-slate-200 border-l-[5px] border-l-emerald-500'
-            }
-          `}>
-            <div className="text-[13px] uppercase tracking-widest text-slate-600 font-bold">Current Analysis</div>
+          <div className={`sticky top-28 rounded-3xl p-8 shadow-xl border-t-4 transition-all duration-500 bg-white
+            ${currentStatus.risk === 'HIGH' ? 'border-red-500' : 'border-emerald-500'}`}>
             
-            <div className="text-center py-10">
-              <div className={`w-20 h-20 mx-auto mb-5 drop-shadow-sm ${isHighRisk ? 'text-red-600' : 'text-emerald-600'}`}>
-                {isHighRisk ? (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                )}
-              </div>
-              <h2 className="text-[28px] font-extrabold m-0 text-slate-900">{currentStatus.value}</h2>
-              <p className="text-slate-500 text-sm mt-2 font-medium">Last update: {currentStatus.timestamp || '--:--:--'}</p>
+            <span className="text-[10px] uppercase tracking-widest font-black text-slate-400">Current AI Assessment</span>
+            
+            <div className="mt-10 mb-10 text-center">
+              <h2 className={`text-4xl font-black mb-2 tracking-tight ${currentStatus.risk === 'HIGH' ? 'text-red-600' : 'text-slate-900'}`}>
+                {currentStatus.value}
+              </h2>
+              <p className="text-slate-400 font-medium">Student: {currentStatus.student_id || 'None'}</p>
             </div>
 
-            <div className="flex justify-between border-t-2 border-slate-100 pt-5">
-              <div className="flex flex-col">
-                <span className="text-[11px] uppercase text-slate-500 font-bold mb-1">Confidence</span>
-                <span className="font-bold text-base text-slate-900">98%</span>
+            <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-6">
+              <div className="bg-slate-50 p-4 rounded-2xl">
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Risk Level</p>
+                <p className={`font-bold ${currentStatus.risk === 'HIGH' ? 'text-red-500' : 'text-emerald-500'}`}>{currentStatus.risk}</p>
               </div>
-              <div className="flex flex-col text-right">
-                <span className="text-[11px] uppercase text-slate-500 font-bold mb-1">Session ID</span>
-                <span className="font-bold text-base text-slate-900">#8492-AB</span>
+              <div className="bg-slate-50 p-4 rounded-2xl text-right">
+                <p className="text-[10px] uppercase font-bold text-slate-400 mb-1">Last Update</p>
+                <p className="font-bold text-slate-700">{currentStatus.timestamp || '--:--'}</p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* RIGHT: Activity Feed */}
-        <section className="bg-white rounded-2xl shadow-md border border-slate-200 flex flex-col overflow-hidden h-[calc(70vh-140px)]">
-          <div className="p-6 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-            <h3 className="m-0 text-lg font-bold text-slate-900">Activity Feed</h3>
-            <button 
-              className="bg-white border border-slate-300 px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 cursor-pointer transition-colors hover:bg-slate-100 hover:text-slate-900"
-              onClick={() => setLogs([])}
-            >
-              Clear History
-            </button>
+        {/* RIGHT: Feed with Evidence */}
+        <section className="bg-white rounded-3xl shadow-sm border border-slate-200 flex flex-col overflow-hidden h-[calc(100vh-140px)]">
+          <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center">
+            <h3 className="text-xl font-bold">Activity Log <span className="text-slate-300 font-normal ml-2">{logs.length}</span></h3>
+            <button onClick={() => setLogs([])} className="text-xs font-bold text-slate-400 hover:text-red-500 transition-colors">CLEAR ALL</button>
           </div>
-          
-          <div className="flex-1 overflow-y-auto p-6 bg-white custom-scrollbar">
+
+          <div className="flex-1 overflow-y-auto p-8 space-y-6">
             {logs.length === 0 ? (
-              <div className="text-center text-slate-400 py-10">No activity recorded yet.</div>
+              <div className="h-full flex flex-col items-center justify-center text-slate-300">
+                <div className="text-5xl mb-4">📡</div>
+                <p className="font-medium">Establishing secure connection...</p>
+              </div>
             ) : (
               logs.map((log) => (
-                <div key={log.id} className="flex gap-4 mb-6 relative group">
-                  <div className="absolute left-[77px] top-6 bottom-[-30px] w-0.5 bg-slate-200 group-last:hidden"></div>
-                  <div className="w-[60px] text-xs text-slate-500 text-right pt-3 font-semibold tabular-nums">
-                    {log.timestamp}
-                  </div>
-                  <div className={`
-                    w-3.5 h-3.5 rounded-full border-[3px] border-white shadow-[0_0_0_2px_#e2e8f0] mt-3 z-10
-                    ${log.risk === 'HIGH' ? 'bg-red-600 shadow-red-200' : 'bg-slate-300'}
-                  `}></div>
-                  <div className={`
-                    flex-1 p-4 rounded-xl border flex justify-between items-center
-                    ${log.risk === 'HIGH' 
-                      ? 'bg-red-50 border-red-200 border-l-4 border-l-red-600' 
-                      : 'bg-slate-50 border-slate-200'
-                    }
-                  `}>
-                    <div className={`text-sm font-semibold ${log.risk === 'HIGH' ? 'text-red-800' : 'text-slate-900'}`}>
-                      {log.value}
+                <div key={log.id} className={`group relative pl-8 border-l-2 transition-all 
+                  ${log.risk === 'HIGH' ? 'border-red-200' : 'border-slate-100'}`}>
+                  
+                  {/* Timeline Dot */}
+                  <div className={`absolute -left-[7px] top-1 w-3 h-3 rounded-full border-2 border-white
+                    ${log.risk === 'HIGH' ? 'bg-red-500' : 'bg-slate-300'}`} />
+
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-bold text-slate-400 tabular-nums">{log.timestamp}</span>
+                      <span className="text-xs font-black px-2 py-0.5 rounded bg-slate-100 text-slate-500">{log.student_id}</span>
+                      <span className={`text-sm font-bold ${log.risk === 'HIGH' ? 'text-red-600' : 'text-slate-700'}`}>{log.value}</span>
                     </div>
-                    {log.risk === 'HIGH' && (
-                      <span className="bg-red-100 text-red-800 text-[11px] font-extrabold px-2.5 py-1 rounded-md border border-red-200">
-                        ATTENTION
-                      </span>
+
+                    {/* Image Snapshot for High Risk */}
+                    {log.snapshot && (
+                      <div className="relative w-full max-w-md rounded-2xl overflow-hidden border-2 border-red-100 shadow-lg transition-transform hover:scale-[1.02]">
+                        <div className="absolute top-2 left-2 bg-red-600 text-[10px] text-white px-2 py-1 rounded font-black z-10">AI EVIDENCE CAPTURE</div>
+                        <img src={`data:image/jpeg;base64,${log.snapshot}`} alt="Evidence" className="w-full h-auto" />
+                      </div>
                     )}
                   </div>
                 </div>
