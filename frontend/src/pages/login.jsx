@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Tilt from 'react-parallax-tilt'; // For the 3D hover effect
-import { motion } from 'framer-motion'; // For the entry animation
+import Tilt from 'react-parallax-tilt';
+import { motion } from 'framer-motion';
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -11,13 +11,11 @@ const LoginPage = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Handle Input
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     if (error) setError('');
   };
 
-  // Handle Submit
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
@@ -30,18 +28,11 @@ const LoginPage = () => {
     }
 
     try {
-      // Fake API Delay
       await new Promise((resolve) => setTimeout(resolve, 800));
-
-      // Redirect Logic
       const email = formData.email.toLowerCase();
-      if (email.includes('student')) {
-        navigate('/student');
-      } else if (email.includes('proctor')) {
-        navigate('/proctor');
-      } else {
-        navigate('/student'); // Default
-      }
+      if (email.includes('student')) navigate('/student');
+      else if (email.includes('proctor')) navigate('/proctor');
+      else navigate('/student');
     } catch (err) {
       setError('Invalid email or password');
     } finally {
@@ -50,90 +41,113 @@ const LoginPage = () => {
   };
 
   return (
-    // 1. Container: 3D Perspective + Animated Gradient Background
-    <div className="min-h-screen w-full flex items-center justify-center font-sans p-4 relative overflow-hidden bg-gray-900">
+    // 1. MAIN CONTAINER
+    <div className="min-h-screen w-full flex items-center justify-center font-sans p-4 relative bg-slate-200 overflow-hidden">
       
-      {/* Moving Gradient Background Blob */}
-      <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] bg-purple-600/30 rounded-full blur-[100px] animate-pulse-slow" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[500px] h-[500px] bg-blue-600/30 rounded-full blur-[100px] animate-pulse-slow delay-1000" />
+      {/* 2. BACKGROUND LAYER (Strictly isolated behind content) */}
+      <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden">
+        {/* Top Left Blob - Blue */}
+        <div className="absolute top-[-10%] left-[-10%] w-[800px] h-[800px] bg-blue-400/20 rounded-full blur-[120px] mix-blend-multiply animate-pulse-slow" />
+        
+        {/* Bottom Right Blob - Indigo */}
+        <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-indigo-400/20 rounded-full blur-[100px] mix-blend-multiply animate-pulse-slow delay-1000" />
+        
+        {/* Removed the center white blob because it was causing the "fog/blur" effect over the card */}
+      </div>
 
-      {/* 2. Framer Motion Entry Animation */}
+      {/* 3. CONTENT LAYER (Strictly on top) */}
       <motion.div
-        initial={{ opacity: 0, y: 30, rotateX: 10 }}
-        animate={{ opacity: 1, y: 0, rotateX: 0 }}
-        transition={{ duration: 0.8, type: 'spring' }}
-        className="w-full max-w-[400px] z-10"
+        initial={{ opacity: 0, scale: 0.9, y: 30 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.8, type: "spring", bounce: 0.4 }}
+        className="relative z-50 w-full max-w-[420px]" 
       >
-        {/* 3. React Parallax Tilt Wrapper - MORE SUBTLE */}
         <Tilt 
-          tiltMaxAngleX={2.5}  // Reduced from 5 to 2.5 degrees for subtlety
-          tiltMaxAngleY={2.5}  
-          perspective={2500}   // Increased perspective makes the tilt feel "farther away"
-          scale={1.0}          // Removed scaling to keep it grounded
-          transitionSpeed={2000} // Slower transition for a heavier feel
+          tiltMaxAngleX={3} 
+          tiltMaxAngleY={3} 
+          perspective={1000} 
+          transitionSpeed={1500}
+          scale={1.02}
           className="preserve-3d"
         >
-          {/* Card: Glassmorphism Style */}
-          <div className="bg-white/90 backdrop-blur-xl w-full p-10 rounded-2xl shadow-2xl border border-white/20">
+          <div className={`
+            relative p-10 rounded-[35px] overflow-hidden
+            /* GLASS MATERIAL */
+            bg-white/40 backdrop-blur-[20px]
+            /* BORDER */
+            border border-white/60
+            /* SHADOW */
+            shadow-[0_20px_40px_-10px_rgba(0,0,0,0.15)]
+          `}>
             
-            {/* Header & Logo */}
-            <div className="text-center mb-8">
-              <div className="inline-block p-3 rounded-full bg-blue-50 mb-4 shadow-inner">
-                <span className="text-3xl">🛡️</span>
+            {/* Glossy Sheen Overlay */}
+            <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-white/60 via-transparent to-transparent pointer-events-none" />
+
+            {/* Header */}
+            <div className="text-center mb-8 relative z-20">
+              <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-white/70 border border-white shadow-sm mb-5 backdrop-blur-xl">
+                <span className="text-4xl drop-shadow-sm">🛡️</span>
               </div>
-              <h2 className="text-[26px] font-extrabold text-gray-900 mb-2 tracking-tight">RubixAI Portal</h2>
-              <p className="text-sm text-gray-500">Secure access for students & proctors.</p>
+              <h2 className="text-3xl font-extrabold text-slate-800 tracking-tight">
+                Rubix<span className="text-blue-600">AI</span>
+              </h2>
+              <p className="text-slate-500 font-medium text-sm mt-2">Secure Examination Portal</p>
             </div>
 
-            {/* Error Message */}
             {error && (
               <motion.div 
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
-                className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm mb-6 border border-red-100 text-center font-medium"
+                className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl text-sm mb-6 text-center font-medium"
               >
                 {error}
               </motion.div>
             )}
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className="relative z-20 space-y-5">
               
-              {/* Email Input */}
-              <div className="mb-5 group">
-                <label htmlFor="email" className="block mb-2 text-xs font-bold uppercase text-gray-500 tracking-wider">
-                  Email Address
-                </label>
-                <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  className="w-full p-3.5 border border-gray-200 rounded-xl text-gray-900 bg-gray-50/50 text-sm outline-none transition-all duration-300 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 hover:border-blue-300"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="name@university.edu"
-                  autoComplete="email"
-                />
+              {/* INPUTS - High Contrast for Readability */}
+              <div className="space-y-1.5 group">
+                <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Email Address</label>
+                <div className="relative">
+                  <input
+                    type="email"
+                    name="email"
+                    className="
+                      w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-200
+                      bg-white/60 border border-white/50
+                      hover:bg-white/90 hover:border-white
+                      focus:bg-white focus:border-blue-500/50 focus:shadow-[0_4px_20px_rgba(59,130,246,0.1)]
+                      placeholder:text-slate-400
+                    "
+                    value={formData.email}
+                    onChange={handleChange}
+                    placeholder="name@university.edu"
+                    autoComplete="email"
+                  />
+                </div>
               </div>
 
-              {/* Password Input */}
-              <div className="mb-8">
-                <label htmlFor="password" className="block mb-2 text-xs font-bold uppercase text-gray-500 tracking-wider">
-                  Password
-                </label>
-                <div className="relative group">
+              <div className="space-y-1.5 group">
+                <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Password</label>
+                <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
-                    id="password"
                     name="password"
-                    className="w-full p-3.5 border border-gray-200 rounded-xl text-gray-900 bg-gray-50/50 text-sm outline-none transition-all duration-300 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 hover:border-blue-300"
+                    className="
+                      w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-200
+                      bg-white/60 border border-white/50
+                      hover:bg-white/90 hover:border-white
+                      focus:bg-white focus:border-blue-500/50 focus:shadow-[0_4px_20px_rgba(59,130,246,0.1)]
+                      placeholder:text-slate-400
+                    "
                     value={formData.password}
                     onChange={handleChange}
                     placeholder="••••••••"
-                    autoComplete="current-password"
                   />
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-xs font-bold text-gray-400 hover:text-blue-600 transition-colors"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 hover:text-blue-600 transition-colors"
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? 'HIDE' : 'SHOW'}
@@ -141,24 +155,31 @@ const LoginPage = () => {
                 </div>
               </div>
 
-              {/* Submit Button with 3D press effect */}
-              <motion.button
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                type="submit"
-                className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl text-base font-bold shadow-lg shadow-blue-500/30 transition-all hover:shadow-blue-500/50 disabled:opacity-70 disabled:cursor-not-allowed"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <span className="flex items-center justify-center gap-2">
-                    <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                    </svg>
-                    Verifying...
-                  </span>
-                ) : 'Sign In'}
-              </motion.button>
+              {/* BUTTON */}
+              <div className="pt-2">
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  type="submit"
+                  disabled={isLoading}
+                  className={`
+                    w-full py-4 rounded-2xl text-[15px] font-bold text-white shadow-lg shadow-blue-500/20 relative overflow-hidden
+                    bg-gradient-to-r from-blue-600 to-indigo-600
+                    transition-all duration-300 border-t border-white/20
+                    ${isLoading ? 'opacity-70 cursor-wait' : 'hover:shadow-blue-500/40 hover:brightness-110'}
+                  `}
+                >
+                  {isLoading ? 'Verifying Credentials...' : 'Sign In'}
+                </motion.button>
+              </div>
+
+              {/* FOOTER */}
+              <div className="text-center">
+                <a href="#" className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors duration-300">
+                  Forgot Password?
+                </a>
+              </div>
+
             </form>
           </div>
         </Tilt>
