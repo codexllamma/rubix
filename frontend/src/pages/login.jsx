@@ -1,18 +1,21 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Tilt from 'react-parallax-tilt';
-import { motion, useMotionValue, useSpring, useMotionTemplate } from 'framer-motion';
+import { motion, useMotionValue, useSpring, useMotionTemplate, useAnimation } from 'framer-motion'; // 1. Import useAnimation
 import SmokeLogo from '../components/ui/SmokeLogo';
 
-const login = () => {
+const Login = () => {
   const navigate = useNavigate();
   const cardRef = useRef(null);
+
+  // Animation Controls for the Shake Effect
+  const emailControls = useAnimation(); // 2. Create control for email
+  const passwordControls = useAnimation(); // 3. Create control for password
   
-  // 1. Setup Motion Values for Mouse Position
+  // Motion Values for Mouse Position
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
 
-  // Smooth out the movement
   const springConfig = { damping: 20, stiffness: 150 };
   const smoothX = useSpring(mouseX, springConfig);
   const smoothY = useSpring(mouseY, springConfig);
@@ -37,6 +40,7 @@ const login = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Entrance Animations
   const containerVariants = {
     hidden: { opacity: 0 },
     visible: {
@@ -53,6 +57,15 @@ const login = () => {
     }
   };
 
+  // 4. Define the Shake Sequence
+  const shakeSequence = async (control) => {
+    await control.start({
+      x: [0, -10, 10, -10, 10, 0], // Shakes left and right
+      borderColor: ['rgba(255, 255, 255, 0.5)', '#ef4444', 'rgba(255, 255, 255, 0.5)'], // Flashes Red
+      transition: { duration: 0.4 }
+    });
+  };
+
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     if (error) setError('');
@@ -62,11 +75,26 @@ const login = () => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
-    if (!formData.email || !formData.password) {
+
+    // 5. Check fields and trigger specific animations
+    let hasError = false;
+
+    if (!formData.email) {
+      shakeSequence(emailControls);
+      hasError = true;
+    }
+    
+    if (!formData.password) {
+      shakeSequence(passwordControls);
+      hasError = true;
+    }
+
+    if (hasError) {
       setError('Please fill in all fields');
       setIsLoading(false);
       return;
     }
+
     try {
       await new Promise((resolve) => setTimeout(resolve, 800));
       const email = formData.email.toLowerCase();
@@ -75,19 +103,19 @@ const login = () => {
       else navigate('/student');
     } catch (err) {
       setError('Invalid email or password');
+      // Optional: Shake both if login fails
+      shakeSequence(emailControls);
+      shakeSequence(passwordControls);
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    // REMOVED: The outer "min-h-screen" div and background blobs.
-    // This allows the component to just be the "Card" itself.
-    
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.9, filter: "blur(10px)" }} // Added smooth exit animation
+      exit={{ opacity: 0, scale: 0.9, filter: "blur(10px)" }} 
       transition={{ duration: 0.8 }}
       className="relative z-50 w-full max-w-[420px]" 
     >
@@ -127,7 +155,9 @@ const login = () => {
             {/* Email Input */}
             <motion.div variants={itemVariants} className="space-y-1.5 group/input">
               <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Email Address</label>
-              <input
+              {/* Changed to motion.input and added animate prop */}
+              <motion.input
+                animate={emailControls} // Attach control
                 type="email"
                 name="email"
                 className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
@@ -141,7 +171,9 @@ const login = () => {
             <motion.div variants={itemVariants} className="space-y-1.5 group/input">
               <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Password</label>
               <div className="relative">
-                <input
+                {/* Changed to motion.input and added animate prop */}
+                <motion.input
+                  animate={passwordControls} // Attach control
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
@@ -185,4 +217,4 @@ const login = () => {
   );
 };
 
-export default login;
+export default Login;
