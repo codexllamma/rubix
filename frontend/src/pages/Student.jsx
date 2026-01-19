@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Navbar from '@/components/navbar';
 
 const Student = () => {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const socketRef = useRef(null);
+  
+  // 1. Define the missing state for the Navbar
   const [status, setStatus] = useState("Connecting...");
+  const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
     console.log("🚀 Student Component Mounted");
 
-    // 1. Setup Camera
+    // 2. Setup Camera
     navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
       .then(stream => {
         if (videoRef.current) {
@@ -18,10 +22,8 @@ const Student = () => {
       })
       .catch(err => setStatus("Camera Error: " + err.message));
 
-    // 2. Setup WebSocket
+    // 3. Setup WebSocket
     const connect = () => {
-      // FIX: Check if socket exists AND is in a valid state (CONNECTING or OPEN)
-      // If readyState is 0 (CONNECTING) or 1 (OPEN), we don't need a new one.
       if (socketRef.current && (socketRef.current.readyState === 0 || socketRef.current.readyState === 1)) {
         console.log("⚠️ Active WebSocket already exists. Skipping.");
         return;
@@ -34,19 +36,26 @@ const Student = () => {
       socket.onopen = () => {
         console.log("✅ WebSocket Connected");
         setStatus("Connected - Exam Monitored");
+        // Update Navbar state
+        setIsConnected(true);
       };
 
       socket.onclose = () => {
         console.log("🔌 WebSocket Disconnected");
         setStatus("Disconnected");
+        // Update Navbar state
+        setIsConnected(false);
       };
 
-      socket.onerror = (error) => console.error("❌ WebSocket Error:", error);
+      socket.onerror = (error) => {
+        console.error("❌ WebSocket Error:", error);
+        setIsConnected(false);
+      };
     };
 
     connect();
 
-    // 3. Frame Sender Loop
+    // 4. Frame Sender Loop
     const interval = setInterval(() => {
       if (socketRef.current?.readyState === WebSocket.OPEN && videoRef.current) {
         const canvas = canvasRef.current;
@@ -64,7 +73,7 @@ const Student = () => {
       
       if (socketRef.current) {
         socketRef.current.close();
-        socketRef.current = null; // <--- CRITICAL FIX: Reset ref to null
+        socketRef.current = null;
       }
 
       if (videoRef.current && videoRef.current.srcObject) {
@@ -75,6 +84,10 @@ const Student = () => {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: '#f3f4f6' }}>
+      
+      {/* Pass the reactive state to Navbar */}
+      <Navbar isConnected={isConnected}/>
+      
       <h2 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '20px', color: '#1f2937' }}>Student Exam Portal</h2>
       
       <div style={{ position: 'relative' }}>
@@ -88,7 +101,7 @@ const Student = () => {
           fontSize: '14px',
           fontWeight: 'bold',
           zIndex: 10,
-          backgroundColor: status.includes("Connected") ? '#059669' : '#dc2626'
+          backgroundColor: isConnected ? '#059669' : '#dc2626' // Also use isConnected here for consistency
         }}>
           {status}
         </div>

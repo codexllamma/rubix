@@ -11,11 +11,7 @@ function App() {
   return (
     <Router>
        {/* Simple Navigation for the demo */}
-      <nav style={{ padding: '10px', background: '#eee' }}>
-        <Link to="/student" style={{ marginRight: '20px' }}>Student View</Link>
-        <Link to="/proctor">Proctor View</Link>
-        <Link to="/exam" style={{ marginLeft: '20px' }}>Exam </Link>
-      </nav>
+      
       <Routes>
         <Route path="/" element={<LoginPage />} />
         <Route path="/student" element={<Student />} />
