@@ -7,6 +7,29 @@ import threading
 import sounddevice as sd
 import os
 import math
+import time
+
+# ---------------------------
+# Audio + Mouth Sync (NEW)
+# ---------------------------
+AUDIO_THRESHOLD = 0.015
+MOUTH_THRESHOLD = 0.02
+
+voice_active = False
+mouth_open = False
+lip_sync_flag = False
+
+def audio_callback(indata, frames, time_info, status):
+    global voice_active
+    volume = np.linalg.norm(indata)
+    voice_active = volume > AUDIO_THRESHOLD
+
+def start_audio_stream():
+    with sd.InputStream(callback=audio_callback, blocksize=2048):
+        while True:
+            time.sleep(0.01)
+
+threading.Thread(target=start_audio_stream, daemon=True).start()
 
 # ---------------------------
 # MediaPipe Setup
@@ -16,18 +39,14 @@ mp_drawing = mp.solutions.drawing_utils
 mp_drawing_styles = mp.solutions.drawing_styles
 
 # ---------------------------
-# Head Pose Smoothing
-# ---------------------------
-# ---------------------------
 # Sensitivity control
 # ---------------------------
-SMOOTHING_ALPHA = 0.15      # lower = smoother (was 0.65)
+SMOOTHING_ALPHA = 0.15
 SENSITIVITY_SCALE_YAW = 0.27
 SENSITIVITY_SCALE_PITCH = 0.27
 
-# Hysteresis thresholds
 ON_LIMIT = 18.0
-OFF_LIMIT = 28.0
+OFF_LIMIT = 18.0
 
 smoothed_yaw = 0.0
 smoothed_pitch = 0.0
@@ -42,8 +61,6 @@ def smooth_value(prev, new, alpha):
 BASELINE_SET = False
 BASELINE_YAW = -15
 BASELINE_PITCH = -170
-
-TOLERANCE_DEG = 15.0
 
 # ---------------------------
 # Helpers
@@ -110,13 +127,17 @@ def estimate_head_pose(landmarks, w, h):
 # Camera
 # ---------------------------
 cap = cv2.VideoCapture(0)
-face_mesh = mp_face_mesh.FaceMesh(refine_landmarks=True)
+face_mesh = mp_face_mesh.FaceMesh(refine_landmarks=True, max_num_faces=2)
+
+prev_face_count = 0
+face_log_file = "multi_face_log.txt"
 
 gaze_status = "CALIBRATING..."
 gaze_state = "ON"
 
 while True:
     ret, frame = cap.read()
+    color = (255, 255, 255)
     if not ret:
         break
 
@@ -124,12 +145,34 @@ while True:
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     result = face_mesh.process(rgb)
 
+    current_face_count = 0
+    mouth_open = False
+
     if result.multi_face_landmarks:
+        current_face_count = len(result.multi_face_landmarks)
+
         for face in result.multi_face_landmarks:
             landmarks = face.landmark
 
+            # -------- Mouth detection (NEW) --------
+            upper = landmarks[13]
+            lower = landmarks[14]
+
+            mouth_dist = np.linalg.norm(
+                np.array([upper.x, upper.y]) -
+                np.array([lower.x, lower.y])
+            )
+
+            mouth_open = mouth_dist > MOUTH_THRESHOLD
+
+            # draw mouth points
+            for idx in [13, 14]:
+                x = int(landmarks[idx].x * w)
+                y = int(landmarks[idx].y * h)
+                cv2.circle(frame, (x, y), 3, (255, 0, 255), -1)
+
             yaw_raw, pitch_raw, roll_raw = estimate_head_pose(landmarks, w, h)
-            # Reduce sensitivity
+
             yaw_raw *= SENSITIVITY_SCALE_YAW
             pitch_raw *= SENSITIVITY_SCALE_PITCH
 
@@ -137,18 +180,15 @@ while True:
             smoothed_pitch = smooth_value(smoothed_pitch, pitch_raw, SMOOTHING_ALPHA)
             smoothed_roll = smooth_value(smoothed_roll, roll_raw, SMOOTHING_ALPHA)
 
-            # ---- Baseline calibration ----
             if not BASELINE_SET:
                 BASELINE_YAW = smoothed_yaw
                 BASELINE_PITCH = smoothed_pitch
                 BASELINE_SET = True
                 gaze_status = "CALIBRATED"
 
-            # ---- Gaze check ----
             dyaw = smoothed_yaw - BASELINE_YAW
             dpitch = smoothed_pitch - BASELINE_PITCH
 
-            # ---- Gaze check with hysteresis ----
             if gaze_state == "ON":
                 if abs(dyaw) > OFF_LIMIT or abs(dpitch) > OFF_LIMIT:
                     gaze_state = "OFF"
@@ -163,12 +203,9 @@ while True:
                 gaze_status = "GAZE OFF SCREEN"
                 color = (0, 0, 255)
 
+            draw_eye_points(frame, landmarks, LEFT_EYE, w, h)
+            draw_eye_points(frame, landmarks, RIGHT_EYE, w, h)
 
-            # ---- Draw eyes ----
-            draw_eye_points(frame, landmarks, LEFT_EYE, w, h, (0,139,139))
-            draw_eye_points(frame, landmarks, RIGHT_EYE, w, h, (0,255,255))
-
-            # ---- Draw face mesh ----
             mp_drawing.draw_landmarks(
                 image=frame,
                 landmark_list=face,
@@ -177,14 +214,26 @@ while True:
                 connection_drawing_spec=mp_drawing_styles.get_default_face_mesh_tesselation_style()
             )
 
-    # ---- UI ----
-    cv2.putText(frame, gaze_status, (30, 50),
+
+    # -------- Lip Sync Logic (NEW) --------
+    lip_sync_valid = voice_active and mouth_open
+    lip_sync_flag = not lip_sync_valid
+    lip_status = "NOT SPEAKING"
+
+    if voice_active and mouth_open:
+        lip_status = "SPEAKING (FLAG)"
+        lip_color = (0, 255, 0)
+
+
+    # -------- UI --------
+    cv2.putText(frame, gaze_status, (30, 40),
                 cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
+    if lip_status == "SPEAKING (FLAG)":
+        cv2.putText(frame, lip_status, (30, 120),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.8, lip_color, 2)
 
-    cv2.putText(frame, f"Yaw: {smoothed_yaw:.1f}  Pitch: {smoothed_pitch:.1f}",
-                (30, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,255,0), 2)
+    cv2.imshow("Gaze + Lip Sync Detection", frame)
 
-    cv2.imshow("Gaze Detection", frame)
     if cv2.waitKey(1) & 0xFF == ord('q'):
         break
 
