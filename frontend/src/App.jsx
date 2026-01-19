@@ -1,17 +1,18 @@
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import React from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import Navbar from './components/navbar'; // Import the new component
 import Student from './pages/Student';
 import Proctor from './pages/Proctor';
+import LoginPage from './pages/login';
 
 function App() {
   return (
     <Router>
-      {/* Simple Navigation for the demo */}
-      <nav style={{ padding: '10px', background: '#eee' }}>
-        <Link to="/student" style={{ marginRight: '20px' }}>Student View</Link>
-        <Link to="/proctor">Proctor View</Link>
-      </nav>
+      {/* The Navbar handles its own visibility logic now */}
+      <Navbar />
 
       <Routes>
+        <Route path="/" element={<LoginPage />} />
         <Route path="/student" element={<Student />} />
         <Route path="/proctor" element={<Proctor />} />
       </Routes>
