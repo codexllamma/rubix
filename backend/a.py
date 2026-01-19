@@ -27,7 +27,7 @@ SENSITIVITY_SCALE_PITCH = 0.27
 
 # Hysteresis thresholds
 ON_LIMIT = 18.0
-OFF_LIMIT = 28.0
+OFF_LIMIT = 18.0
 
 smoothed_yaw = 0.0
 smoothed_pitch = 0.0
@@ -110,19 +110,41 @@ def estimate_head_pose(landmarks, w, h):
 # Camera
 # ---------------------------
 cap = cv2.VideoCapture(0)
-face_mesh = mp_face_mesh.FaceMesh(refine_landmarks=True)
+face_mesh = mp_face_mesh.FaceMesh(refine_landmarks=True, max_num_faces=4)
+prev_face_count = 0
+face_log_file = "multi_face_log.txt"
 
 gaze_status = "CALIBRATING..."
 gaze_state = "ON"
 
 while True:
     ret, frame = cap.read()
+    color = (255, 255, 255)  # default text color
     if not ret:
         break
+    # ---- No face handling ----
+
 
     h, w = frame.shape[:2]
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     result = face_mesh.process(rgb)
+    current_face_count = 0
+    if result.multi_face_landmarks:
+        current_face_count = len(result.multi_face_landmarks)
+        if current_face_count == 0:
+            gaze_status = "NO FACE"
+        color = (0, 255, 255)  # yellow
+    # ---- Multi-face detection logging ----
+    if current_face_count > prev_face_count and current_face_count > 1:
+        log_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        log_msg = f"[{log_time}] Additional face detected. Total faces: {current_face_count}\n"
+
+        print(log_msg.strip())
+
+        with open(face_log_file, "a") as f:
+            f.write(log_msg)
+
+    prev_face_count = current_face_count
 
     if result.multi_face_landmarks:
         for face in result.multi_face_landmarks:
@@ -183,6 +205,10 @@ while True:
 
     cv2.putText(frame, f"Yaw: {smoothed_yaw:.1f}  Pitch: {smoothed_pitch:.1f}",
                 (30, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,255,0), 2)
+    if current_face_count > 1:
+        cv2.putText(frame, "MULTIPLE FACES DETECTED",
+                    (30, 130),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
 
     cv2.imshow("Gaze Detection", frame)
     if cv2.waitKey(1) & 0xFF == ord('q'):
