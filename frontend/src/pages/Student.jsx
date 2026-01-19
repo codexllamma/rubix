@@ -64,6 +64,9 @@ const Student = () => {
       <div style={{ color: status === "Connected" ? "green" : "red" }}>
         Status: {status}
       </div>
+      <div className="bg-red-500 text-white p-4">
+        CHECKING TAILWIND
+      </div>
       <video ref={videoRef} autoPlay playsInline style={{ width: '400px', borderRadius: '10px', border: '2px solid #333' }} />
       <canvas ref={canvasRef} width="640" height="480" style={{ display: 'none' }} />
     </div>
