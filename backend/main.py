@@ -5,23 +5,37 @@ import base64
 import cv2
 import numpy as np
 import mediapipe as mp
-import asyncio
+import io
+from PIL import Image
+from scipy.spatial import distance as dist
 
 app = FastAPI()
 
-# 1. FIX: Add CORS Middleware to allow Port 3000 and 3001
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In a hackathon, '*' is safest to avoid blocked calls
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# main.py
+# --- 1. HELPER FUNCTIONS FOR GEOMETRY ---
+def calculate_mar(landmarks):
+    # MediaPipe Mouth Indices (Upper and Lower lips)
+    # Upper Inner: 13, Lower Inner: 14
+    # Left Corner: 78, Right Corner: 308
+    
+    # Vertical distance
+    A = dist.euclidean(landmarks[13], landmarks[14])
+    # Horizontal distance
+    B = dist.euclidean(landmarks[78], landmarks[308])
+    
+    if B == 0: return 0
+    return A / B
+
+# --- 2. CONNECTION MANAGER ---
 class ConnectionManager:
     def __init__(self):
-        # We use a set to ensure no duplicate connections
         self.active_connections: set[WebSocket] = set()
 
     async def connect(self, websocket: WebSocket):
@@ -34,20 +48,16 @@ class ConnectionManager:
         print(f"❌ Disconnect. Current pool: {len(self.active_connections)}")
 
     async def broadcast(self, message: dict):
-        # We loop through EVERYONE. If Student sends a frame, 
-        # the Proctor will receive the result here.
         for connection in list(self.active_connections):
             try:
                 await connection.send_json(message)
             except Exception:
-                # If a connection is dead, remove it
                 self.active_connections.discard(connection)
 
 manager = ConnectionManager()
 
-# 2. Initialize MediaPipe
+# --- 3. MEDIAPIPE SETUP ---
 mp_face_mesh = mp.solutions.face_mesh
-# max_num_faces=2 allows us to detect if a second person is in frame
 face_mesh = mp_face_mesh.FaceMesh(
     static_image_mode=False, 
     max_num_faces=2, 
@@ -59,62 +69,78 @@ async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
     try:
         while True:
-            # Receive data from Student
             data = await websocket.receive_text()
             message = json.loads(data)
             
             if 'image' in message:
                 try:
-                    # 1. Strip the header and decode
+                    # PIL DECODING (Stable)
                     encoded_data = message['image'].split(',')[1]
                     image_bytes = base64.b64decode(encoded_data)
+                    pil_image = Image.open(io.BytesIO(image_bytes))
+                    rgb_frame = np.array(pil_image)
                     
-                    # 2. Use np.frombuffer but EXPLICITLY set dtype and ensure it's a numpy array
-                    nparr = np.frombuffer(image_bytes, dtype=np.uint8)
-                    
-                    # 3. Decode into OpenCV frame
-                    frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-                    
-                    if frame is None or frame.size == 0:
-                        print("DEBUG: Frame is empty or None")
-                        continue
+                    if rgb_frame.shape[2] == 4:
+                        rgb_frame = cv2.cvtColor(rgb_frame, cv2.COLOR_RGBA2RGB)
+
                 except Exception as e:
-                    print(f"Image Decode Error: {e}")
+                    print(f"🚨 Decode Error: {e}")
                     continue
 
-                # 2. Process with MediaPipe
-                rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                # PROCESS FRAME
                 results = face_mesh.process(rgb_frame)
 
-                # 3. ADVANCED ANALYSIS
+                # ANALYSIS LOGIC
                 risk_level = "LOW"
                 status_msg = "Candidate Present"
-                
-                # Check for multiple people
                 num_faces = 0
+                
                 if results.multi_face_landmarks:
                     num_faces = len(results.multi_face_landmarks)
+                    
+                    if num_faces > 1:
+                        risk_level = "HIGH"
+                        status_msg = "MULTIPLE FACES DETECTED"
+                    else:
+                        # Get landmarks for the single face
+                        mesh_points = results.multi_face_landmarks[0].landmark
+                        
+                        # Convert specific landmarks to (x, y) tuples for calculation
+                        # We need pixel coordinates? No, euclidean dist works on relative (0-1) too for ratios!
+                        def to_tuple(idx):
+                            return (mesh_points[idx].x, mesh_points[idx].y)
 
-                if num_faces == 0:
+                        # 1. Head Turn Check
+                        nose = mesh_points[1]
+                        l_eye = mesh_points[33]
+                        r_eye = mesh_points[263]
+                        eye_center = (l_eye.x + r_eye.x) / 2
+                        
+                        if abs(nose.x - eye_center) > 0.05:
+                            risk_level = "HIGH"
+                            status_msg = "LOOKING AWAY"
+                        
+                        # 2. Talking Check (Mouth Aspect Ratio)
+                        # We pass the full landmark list to our helper, but we need to convert points first?
+                        # Actually, let's just do it inline for speed to avoid re-mapping everything
+                        
+                        # Upper lip (13) to Lower lip (14)
+                        A = dist.euclidean((mesh_points[13].x, mesh_points[13].y), (mesh_points[14].x, mesh_points[14].y))
+                        # Left corner (78) to Right corner (308)
+                        B = dist.euclidean((mesh_points[78].x, mesh_points[78].y), (mesh_points[308].x, mesh_points[308].y))
+                        
+                        mar = A / B if B != 0 else 0
+                        
+                        # Threshold: > 0.4 usually means mouth is open/talking
+                        if mar > 0.5: 
+                            risk_level = "HIGH"
+                            status_msg = "TALKING DETECTED"
+
+                else:
                     risk_level = "HIGH"
                     status_msg = "CANDIDATE MISSING"
-                elif num_faces > 1:
-                    risk_level = "HIGH"
-                    status_msg = "MULTIPLE FACES DETECTED"
-                else:
-                    # Single face logic: Head Turn Detection
-                    landmarks = results.multi_face_landmarks[0]
-                    nose = landmarks.landmark[1]
-                    l_eye = landmarks.landmark[33]
-                    r_eye = landmarks.landmark[263]
 
-                    eye_center = (l_eye.x + r_eye.x) / 2
-                    # Threshold 0.05 is usually good for side-glances
-                    if abs(nose.x - eye_center) > 0.05:
-                        risk_level = "HIGH"
-                        status_msg = "LOOKING AWAY"
-
-                # 4. SEND RESULTS
+                # BROADCAST
                 await manager.broadcast({
                     "value": status_msg, 
                     "risk": risk_level,
