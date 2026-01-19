@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Tilt from 'react-parallax-tilt'; // For the 3D hover effect
+import { motion } from 'framer-motion'; // For the entry animation
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -48,88 +50,119 @@ const LoginPage = () => {
   };
 
   return (
-    // 1. Container: Centers everything, light gray bg
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-100 font-sans p-4">
+    // 1. Container: 3D Perspective + Animated Gradient Background
+    <div className="min-h-screen w-full flex items-center justify-center font-sans p-4 relative overflow-hidden bg-gray-900">
       
-      {/* 2. Card: White box with shadow */}
-      <div className="bg-white w-full max-w-[400px] p-10 rounded-xl shadow-lg border border-gray-200">
-        
-        {/* 3. Header & Logo */}
-        <div className="text-center mb-5">
-          <h2 className="text-[26px] font-bold text-blue-900 mb-2">Welcome Back</h2>
-          <p className="text-sm text-gray-500 mb-8">Please enter your details to sign in.</p>
-        </div>
+      {/* Moving Gradient Background Blob */}
+      <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] bg-purple-600/30 rounded-full blur-[100px] animate-pulse-slow" />
+      <div className="absolute bottom-[-20%] right-[-10%] w-[500px] h-[500px] bg-blue-600/30 rounded-full blur-[100px] animate-pulse-slow delay-1000" />
 
-        {/* Error Message */}
-        {error && (
-          <div className="bg-red-50 text-red-700 px-3 py-3 rounded-md text-sm mb-5 border border-red-200 text-center">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          
-          {/* Email Input */}
-          <div className="mb-5">
-            <label htmlFor="email" className="block mb-2 text-sm font-medium text-gray-700">
-              Email Address
-            </label>
-            <input
-              type="email"
-              id="email"
-              name="email"
-              className="w-full p-3 border border-gray-300 rounded-lg text-black bg-gray-50 text-[15px] outline-none transition-all focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="Enter your email"
-              autoComplete="email"
-            />
-          </div>
-
-          {/* Password Input */}
-          <div className="mb-5">
-            <label htmlFor="password" className="block mb-2 text-sm font-medium text-gray-700">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                id="password"
-                name="password"
-                className="w-full p-3 border border-gray-300 rounded-lg text-black bg-gray-50 text-[15px] outline-none transition-all focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                value={formData.password}
-                onChange={handleChange}
-                placeholder="••••••••"
-                autoComplete="current-password"
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500 hover:text-blue-900 tracking-wide"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? 'HIDE' : 'SHOW'}
-              </button>
+      {/* 2. Framer Motion Entry Animation */}
+      <motion.div
+        initial={{ opacity: 0, y: 30, rotateX: 10 }}
+        animate={{ opacity: 1, y: 0, rotateX: 0 }}
+        transition={{ duration: 0.8, type: 'spring' }}
+        className="w-full max-w-[400px] z-10"
+      >
+        {/* 3. React Parallax Tilt Wrapper - MORE SUBTLE */}
+        <Tilt 
+          tiltMaxAngleX={2.5}  // Reduced from 5 to 2.5 degrees for subtlety
+          tiltMaxAngleY={2.5}  
+          perspective={2500}   // Increased perspective makes the tilt feel "farther away"
+          scale={1.0}          // Removed scaling to keep it grounded
+          transitionSpeed={2000} // Slower transition for a heavier feel
+          className="preserve-3d"
+        >
+          {/* Card: Glassmorphism Style */}
+          <div className="bg-white/90 backdrop-blur-xl w-full p-10 rounded-2xl shadow-2xl border border-white/20">
+            
+            {/* Header & Logo */}
+            <div className="text-center mb-8">
+              <div className="inline-block p-3 rounded-full bg-blue-50 mb-4 shadow-inner">
+                <span className="text-3xl">🛡️</span>
+              </div>
+              <h2 className="text-[26px] font-extrabold text-gray-900 mb-2 tracking-tight">RubixAI Portal</h2>
+              <p className="text-sm text-gray-500">Secure access for students & proctors.</p>
             </div>
-          </div>
 
-          {/* Submit Button */}
-          <button
-            type="submit"
-            className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-blue-700 text-white rounded-lg text-base font-semibold transition-opacity hover:opacity-90 disabled:bg-gray-400 disabled:from-gray-400 disabled:to-gray-400 disabled:cursor-not-allowed mt-2"
-            disabled={isLoading}
-          >
-            {isLoading ? 'Signing in...' : 'Sign In'}
-          </button>
+            {/* Error Message */}
+            {error && (
+              <motion.div 
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                className="bg-red-50 text-red-600 px-4 py-3 rounded-lg text-sm mb-6 border border-red-100 text-center font-medium"
+              >
+                {error}
+              </motion.div>
+            )}
 
-          {/* Footer Link */}
-          <div className="mt-6 text-center text-sm text-gray-500">
-            Don't have an account?{' '}
-            <a href="#" className="text-blue-600 font-semibold hover:underline">
-              Sign up
-            </a>
+            <form onSubmit={handleSubmit}>
+              
+              {/* Email Input */}
+              <div className="mb-5 group">
+                <label htmlFor="email" className="block mb-2 text-xs font-bold uppercase text-gray-500 tracking-wider">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  id="email"
+                  name="email"
+                  className="w-full p-3.5 border border-gray-200 rounded-xl text-gray-900 bg-gray-50/50 text-sm outline-none transition-all duration-300 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 hover:border-blue-300"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="name@university.edu"
+                  autoComplete="email"
+                />
+              </div>
+
+              {/* Password Input */}
+              <div className="mb-8">
+                <label htmlFor="password" className="block mb-2 text-xs font-bold uppercase text-gray-500 tracking-wider">
+                  Password
+                </label>
+                <div className="relative group">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    id="password"
+                    name="password"
+                    className="w-full p-3.5 border border-gray-200 rounded-xl text-gray-900 bg-gray-50/50 text-sm outline-none transition-all duration-300 focus:bg-white focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 hover:border-blue-300"
+                    value={formData.password}
+                    onChange={handleChange}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                  />
+                  <button
+                    type="button"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-xs font-bold text-gray-400 hover:text-blue-600 transition-colors"
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? 'HIDE' : 'SHOW'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Submit Button with 3D press effect */}
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                type="submit"
+                className="w-full py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl text-base font-bold shadow-lg shadow-blue-500/30 transition-all hover:shadow-blue-500/50 disabled:opacity-70 disabled:cursor-not-allowed"
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <span className="flex items-center justify-center gap-2">
+                    <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Verifying...
+                  </span>
+                ) : 'Sign In'}
+              </motion.button>
+            </form>
           </div>
-        </form>
-      </div>
+        </Tilt>
+      </motion.div>
     </div>
   );
 };
