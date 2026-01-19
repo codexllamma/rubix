@@ -6,7 +6,6 @@ const Proctor = () => {
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // 1. Use explicit IP (127.0.0.1) instead of localhost to avoid IPv6 resolution issues
     const socket = new WebSocket('ws://127.0.0.1:8000/ws');
     socketRef.current = socket;
 
@@ -18,9 +17,13 @@ const Proctor = () => {
     socket.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
-        // We ensure data has the expected fields before updating state
         if (data.value || data.risk) {
-          setLogs((prev) => [data, ...prev]);
+          // FIX: Generate timestamp here so it stays static
+          const newLog = { 
+            ...data, 
+            timestamp: new Date().toLocaleTimeString() 
+          };
+          setLogs((prev) => [newLog, ...prev]);
         }
       } catch (err) {
         console.error("Error parsing message:", err);
@@ -32,86 +35,42 @@ const Proctor = () => {
       setIsConnected(false);
     };
 
-    socket.onerror = (err) => {
-      console.error("Proctor WebSocket Error:", err);
-    };
-
-    // 2. Cleanup: Close connection properly
     return () => {
-      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.close();
-      }
+      if (socketRef.current) socketRef.current.close();
     };
   }, []);
 
   return (
-    <div style={{ padding: '20px', background: '#1a202c', color: 'white', minHeight: '100vh', fontFamily: 'Arial, sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>👨‍🏫 AI Proctoring Dashboard</h1>
-        <div style={{ 
-          padding: '5px 15px', 
-          borderRadius: '20px', 
-          background: isConnected ? '#2f855a' : '#c53030',
-          fontSize: '14px' 
-        }}>
+    <div className="min-h-screen bg-gray-900 text-white font-sans p-6">
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="text-2xl font-bold">👨‍🏫 AI Proctoring Dashboard</h1>
+        <div className={`px-4 py-1 rounded-full text-sm font-semibold ${isConnected ? 'bg-green-600' : 'bg-red-600'}`}>
           {isConnected ? "● Live Connection" : "○ Disconnected"}
         </div>
       </div>
       
       {/* Real-time Status Alert Box */}
-      <div style={{ 
-        padding: '30px', 
-        borderRadius: '12px', 
-        background: logs[0]?.risk === 'HIGH' ? '#e53e3e' : '#38a169',
-        marginBottom: '20px',
-        fontSize: '28px',
-        fontWeight: 'bold',
-        textAlign: 'center',
-        transition: 'background 0.3s ease',
-        boxShadow: '0 4px 6px rgba(0,0,0,0.3)'
-      }}>
-        Current Status: {logs[0]?.value || (isConnected ? "Monitoring Started" : "Connecting to Server...")}
+      <div className={`p-8 rounded-xl text-center text-3xl font-bold mb-6 transition-colors duration-300 shadow-lg
+        ${logs[0]?.risk === 'HIGH' ? 'bg-red-600' : 'bg-green-600'}`}>
+        Current Status: {logs[0]?.value || (isConnected ? "Monitoring Started..." : "Connecting...")}
       </div>
 
-      <h3>Live Audit Logs</h3>
-      <div style={{ 
-        border: 'none', 
-        height: '500px', 
-        overflowY: 'scroll',
-        background: '#f7fafc',
-        borderRadius: '12px',
-        boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.1)'
-      }}>
+      <h3 className="text-xl font-semibold mb-4">Live Audit Logs</h3>
+      <div className="h-96 overflow-y-auto bg-gray-100 rounded-xl text-gray-800 shadow-inner">
         {logs.length === 0 ? (
-          <p style={{ padding: '20px', color: '#4a5568', textAlign: 'center' }}>
-            {isConnected ? "Waiting for student data stream..." : "Attempting to reach backend server..."}
+          <p className="p-10 text-center text-gray-500">
+            Waiting for student data stream...
           </p>
         ) : (
           logs.map((log, index) => (
-            <div key={index} style={{ 
-              padding: '12px 20px', 
-              borderBottom: '1px solid #e2e8f0',
-              backgroundColor: log.risk === 'HIGH' ? '#fff5f5' : 'white',
-              color: '#2d3748',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              animation: index === 0 ? 'fadeIn 0.3s ease-in' : 'none'
-            }}>
+            <div key={index} className={`flex justify-between items-center p-4 border-b border-gray-300 
+              ${log.risk === 'HIGH' ? 'bg-red-50' : 'bg-white'} animate-fade-in`}>
               <span>
-                <strong style={{ color: '#718096', marginRight: '10px' }}>
-                  {new Date().toLocaleTimeString()}
-                </strong> 
+                <strong className="text-gray-500 mr-4">{log.timestamp}</strong> 
                 {log.value}
               </span>
-              <span style={{ 
-                padding: '4px 12px',
-                borderRadius: '4px',
-                background: log.risk === 'HIGH' ? '#fed7d7' : '#c6f6d5',
-                color: log.risk === 'HIGH' ? '#c53030' : '#2f855a',
-                fontWeight: 'bold',
-                fontSize: '0.8rem'
-              }}>
+              <span className={`px-3 py-1 rounded text-xs font-bold 
+                ${log.risk === 'HIGH' ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'}`}>
                 {log.risk} RISK
               </span>
             </div>
@@ -119,8 +78,10 @@ const Proctor = () => {
         )}
       </div>
       
-      {/* CSS for a smooth entry of logs */}
       <style>{`
+        .animate-fade-in {
+          animation: fadeIn 0.3s ease-in;
+        }
         @keyframes fadeIn {
           from { opacity: 0; transform: translateY(-10px); }
           to { opacity: 1; transform: translateY(0); }

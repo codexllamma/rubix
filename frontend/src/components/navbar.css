@@ -1,0 +1,66 @@
+/* src/components/Navbar.css */
+
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 40px; /* Match the side padding of your login card */
+  height: 70px;    /* Fixed height for consistency */
+  background-color: #111827; /* Matches the Login Button color */
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  position: sticky; /* Keeps it at the top if page scrolls */
+  top: 0;
+  z-index: 1000;
+}
+
+/* Brand / Logo Area */
+.nav-brand {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: white;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Navigation Links Group */
+.nav-links {
+  display: flex;
+  gap: 30px; /* Space between links */
+  align-items: center;
+}
+
+/* Individual Links */
+.nav-link {
+  color: #9ca3af; /* Light gray text */
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+.nav-link:hover, .nav-link.active {
+  color: white; /* Bright white on hover */
+}
+
+/* Logout Button */
+.logout-btn {
+  padding: 8px 16px;
+  background-color: rgba(255, 255, 255, 0.1); /* Glassmorphism effect */
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.logout-btn:hover {
+  background-color: white;
+  color: #111827;
+}
