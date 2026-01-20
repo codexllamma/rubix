@@ -116,6 +116,19 @@ export const ProctoringProvider = ({ children }) => {
     };
   };
 
+  const sendEvent = (payload) => {
+  try {
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify(payload));
+    } else {
+      console.warn("⚠️ sendEvent failed, WS not open", payload);
+    }
+  } catch (e) {
+    console.error("❌ sendEvent error:", e);
+  }
+  };
+
+
   const stopFrameLoop = () => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
@@ -126,7 +139,7 @@ export const ProctoringProvider = ({ children }) => {
   const startFrameLoop = () => {
     stopFrameLoop();
 
-    const intervalMs = 10000
+    const intervalMs = 500
 
     intervalRef.current = setInterval(() => {
       try {
@@ -293,6 +306,7 @@ export const ProctoringProvider = ({ children }) => {
       attachCanvasRef,
       startProctoring,
       stopProctoring,
+      sendEvent,
     }),
     [studentId, status, isConnected, isProctoring]
   );
