@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
-import Peer from "simple-peer/simplepeer.min.js";
+import Peer from "simple-peer";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -33,17 +33,7 @@ const Proctor = () => {
   const peersRef = useRef({}); // { [studentId]: Peer }
 
   const WS_BASE = import.meta.env.VITE_WS_HOST;
-
-  const toggleLiveFeed = (studentId) => {
-  if (!studentId) return;
-
-  if (peersRef.current[studentId]) {
-    stopLiveFeed(studentId);
-  } else {
-    startLiveFeed(studentId);
-  }
-  };
-
+  const lastLogRef = useRef({});
   // ✅ Debug counters
   const debugRef = useRef({
     totalMessages: 0,
@@ -52,6 +42,12 @@ const Proctor = () => {
     unknownMessages: 0,
     parseErrors: 0,
   });
+  const DEDUCTIONS = {
+  "phone detect": 0.15,
+  "multiple people": 0.07,
+  "gaze off": 0.025,
+  "talking": 0.06
+  };
 
   const startLiveFeed = (studentId) => {
     if (!studentId) return;
@@ -75,8 +71,6 @@ const Proctor = () => {
     });
 
     peer.on("signal", (signal) => {
-      console.log("📤 Proctor generated signal:", signal?.type);
-
       if (socketRef.current?.readyState === WebSocket.OPEN) {
         socketRef.current.send(
           JSON.stringify({
@@ -107,39 +101,10 @@ const Proctor = () => {
 
     peersRef.current[studentId] = peer;
   };
-    
-  const stopLiveFeed = (studentId) => {
-  const peer = peersRef.current[studentId];
-
-  if (peer) {
-    try {
-      peer.destroy();
-    } catch {}
-    delete peersRef.current[studentId];
-  }
-
-  setActiveStreams((prev) => {
-    const copy = { ...prev };
-    delete copy[studentId];
-    return copy;
-  });
-
-  // optional: tell student to stop too (recommended)
-  if (socketRef.current?.readyState === WebSocket.OPEN) {
-    socketRef.current.send(
-      JSON.stringify({
-        type: "stop_live",
-        target_id: studentId,
-      })
-    );
-  }
-
-     console.log("🛑 Live feed stopped for", studentId);
-   };
-
 
   const clearStudentLogs = (studentId) => {
     setLogsByStudent((prev) => {
+      lastLogRef.current = {};
       const copy = { ...prev };
       delete copy[studentId];
       return copy;
@@ -158,6 +123,7 @@ const Proctor = () => {
   };
 
   const clearAllLogs = () => {
+    lastLogRef.current = {};
     setLogsByStudent({});
     setStudents({});
     setSelectedStudentId(null);
@@ -179,7 +145,6 @@ const Proctor = () => {
       console.log("✅ Proctor WS Connected");
       setIsConnected(true);
     };
-
     socket.onmessage = (event) => {
       if (!isMounted) return;
 
@@ -203,10 +168,15 @@ const Proctor = () => {
 
         // ✅ AI LOG handling
         if (data.student_id && (data.value || data.risk || data.status)) {
-          debugRef.current.aiMessages += 1;
-
           const studentId = data.student_id;
-
+          const currentValue = data.value || data.status || "Unknown";
+          if (lastLogRef.current[studentId] === currentValue) {
+            return; 
+          
+          }
+          // Update the ref to the new value
+          lastLogRef.current[studentId] = currentValue;
+          debugRef.current.aiMessages += 1;
           const newLog = {
             ...data,
             id: crypto.randomUUID
@@ -226,9 +196,22 @@ const Proctor = () => {
             };
           });
 
-          // ✅ update student card summary
+          // ✅ update student card summary with Smart Scoring
           setStudents((prev) => {
-            const old = prev[studentId] || { count: 0 };
+            const old = prev[studentId] || { count: 0, score: 1 };
+            
+            const logLower = currentValue.toLowerCase();
+            let deduction = 0;
+
+            // Logic to determine deduction based on keywords
+            if (logLower.includes("phone")) deduction = DEDUCTIONS["phone detect"];
+            else if (logLower.includes("multiple")) deduction = DEDUCTIONS["multiple people"];
+            else if (logLower.includes("gaze")) deduction = DEDUCTIONS["gaze off"];
+            else if (logLower.includes("talking")) deduction = DEDUCTIONS["talking"];
+
+            // Calculate new score (clamped at 0)
+            const newScore = Math.max(0, (old.score ?? 1) - deduction);
+
             return {
               ...prev,
               [studentId]: {
@@ -236,6 +219,8 @@ const Proctor = () => {
                 lastValue: newLog.value,
                 lastSeen: newLog.timestamp,
                 count: (old.count || 0) + 1,
+                // ✅ This was missing: updating the score in state
+                score: Number(newScore.toFixed(3)), 
               },
             };
           });
@@ -277,7 +262,7 @@ const Proctor = () => {
       peersRef.current = {};
       setActiveStreams({});
     };
-  }, [WS_BASE]);
+  }, [WS_BASE, selectedStudentId]);
 
   const studentList = useMemo(() => {
     const ids = Object.keys(students);
@@ -348,9 +333,11 @@ const Proctor = () => {
               const s = students[sid];
               const isSelected = sid === selectedStudentId;
               const high = s?.lastRisk === "HIGH";
-              const isLive = !!activeStreams[sid];
-
-
+              const currentScore = s?.score ?? 1;
+              const scorePercent = Math.round(currentScore * 100);
+              
+              // Dynamic color based on score
+              const scoreColor = currentScore < 0.6 ? "text-rose-600" : currentScore < 0.85 ? "text-amber-600" : "text-emerald-600";
               return (
                 <div
                   key={sid}
@@ -367,7 +354,20 @@ const Proctor = () => {
                         <p className="font-black text-slate-800 text-sm">{sid}</p>
                       </div>
 
-                      <p className="text-xs text-slate-500 mt-1">
+                      {/* New Trust Score UI */}
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="h-2 w-16 bg-slate-200 rounded-full overflow-hidden">
+                            <div 
+                              className={`h-full transition-all duration-500 ${currentScore < 0.6 ? 'bg-rose-500' : 'bg-emerald-500'}`} 
+                              style={{ width: `${scorePercent}%` }}
+                            />
+                        </div>
+                        <span className={`text-xs font-black ${scoreColor}`}>
+                          {scorePercent}% Trust
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-500 mt-2">
                         Last Seen: <span className="font-bold">{s?.lastSeen || "-"}</span>
                       </p>
 
@@ -400,17 +400,12 @@ const Proctor = () => {
                     </button>
 
                     <button
-                      onClick={() => toggleLiveFeed(sid)}
-                      className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 ${
-                        isLive
-                          ? "bg-slate-900 hover:bg-slate-800 text-white"
-                          : "bg-indigo-600 hover:bg-indigo-700 text-white"
-                      }`}
+                      onClick={() => startLiveFeed(sid)}
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-2"
                     >
                       <Video className="h-4 w-4" />
-                      {isLive ? "Stop Monitoring" : "Monitor Live"}
+                      Monitor Live
                     </button>
-
 
                     <button
                       onClick={() => clearStudentLogs(sid)}
