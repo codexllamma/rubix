@@ -79,6 +79,7 @@ export const ProctoringProvider = ({ children }) => {
     };
 
     socket.onmessage = (event) => {
+
   let data;
   try {
     data = JSON.parse(event.data);
@@ -86,6 +87,7 @@ export const ProctoringProvider = ({ children }) => {
     console.warn("⚠️ Invalid WS message", event.data);
     return;
   }
+
 
   /* ---------------- STOP LIVE ---------------- */
   if (data.type === "stop_live") {
@@ -104,6 +106,7 @@ export const ProctoringProvider = ({ children }) => {
     console.error("❌ FAIL: No media stream when signal arrived");
     return;
   }
+
   if (!mediaStreamRef.current) {
     console.warn("⚠️ No media stream yet. Start camera before WebRTC.");
     return;
@@ -190,10 +193,11 @@ export const ProctoringProvider = ({ children }) => {
     peerRef.current?.signal(data.signal);
   } catch (e) {
     console.error("❌ peer.signal failed:", e);
-  }
-});
 
-}
+  /* ---------- APPLY INCOMING SIGNAL SAFELY ---------- */
+  
+  
+};
 
 };
 
