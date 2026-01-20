@@ -210,6 +210,7 @@ def process_frame_sync(frame_bytes: bytes, state: StudentState):
 
         # Resize logic
         yolo_frame = cv2.resize(frame, (640, 360)) # YOLOv8 usually prefers 640x640
+        yolo_frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
         small_frame = cv2.resize(frame, (960, 540))
         
         phone_detected = False
