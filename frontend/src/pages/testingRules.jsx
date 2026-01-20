@@ -148,7 +148,7 @@ export default function TestingRules() {
               size="lg"
               disabled={!agreed || !isCameraReady}
               // Pass the username to the actual exam page
-              onClick={() => navigate("/exam", { state: { username: username } })}
+              onClick={() => navigate("/student", { state: { username: username } })}
               className={`w-full sm:w-auto gap-2 text-md font-bold transition-all shadow-lg shadow-blue-500/20
                 ${agreed && isCameraReady
                   ? "bg-blue-600 hover:bg-blue-700 text-white" 

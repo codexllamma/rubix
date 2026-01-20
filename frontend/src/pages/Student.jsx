@@ -125,7 +125,7 @@ const Student = () => {
         } catch (e) {
           console.error("Interval error:", e);
         }
-      }, 200);
+      }, 1000);
     };
 
     socket.onmessage = (event) => {
