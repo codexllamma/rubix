@@ -6,6 +6,7 @@ import QuestionProgress from "@/components/QuestionProgress.jsx";
 import QuestionCard from "@/components/QuestionCard.jsx";
 import QuestionNavigator from "@/components/QuestionNavigator.jsx";
 import ExamNavigation from "@/components/ExamNavigation.jsx";
+import ExamResults from "@/components/ExamResults.jsx";
 
 import {
   AlertDialog,
@@ -103,10 +104,34 @@ const Exam = () => {
     setShowFinishDialog(true);
   }, []);
 
-  const confirmFinish = useCallback(() => {
+ const confirmFinish = useCallback(() => {
     setExamFinished(true);
     setShowFinishDialog(false);
   }, []);
+
+  if (examFinished) {
+    const score = Object.entries(answers).reduce((acc, [qNum, ans]) => {
+      const question = examData.questions[Number(qNum) - 1];
+      if (ans === question.correctAnswer) {
+        return acc + question.positivePoints;
+      }
+      return acc - question.negativePoints;
+    }, 0);
+
+    const timeTaken = examData.duration - timeRemaining;
+
+    return (
+      <ExamResults
+        examTitle={examData.title}
+        studentId={examData.studentId}
+        timeTaken={timeTaken}
+        totalDuration={examData.duration}
+        totalQuestions={totalQuestions}
+        answeredCount={Object.keys(answers).length}
+        score={score}
+      />
+    );
+  }
 
   /* ---------------- RESULT SCREEN ---------------- */
   if (examFinished) {
