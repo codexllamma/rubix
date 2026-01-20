@@ -5,6 +5,7 @@ const ProctoringContext = createContext(null);
 
 export const ProctoringProvider = ({ children }) => {
   const WS_BASE = import.meta.env.VITE_WS_HOST;
+  const hasSignaledRef = useRef(false);
 
   const socketRef = useRef(null);
   const peerRef = useRef(null);
@@ -143,6 +144,7 @@ export const ProctoringProvider = ({ children }) => {
     peer.on("close", () => {
       console.log("🧹 Student WebRTC CLOSED");
       peerRef.current = null;
+      hasSignaledRef.current = false;
     });
 
     peer.on("error", (err) => {
@@ -152,56 +154,36 @@ export const ProctoringProvider = ({ children }) => {
 
     peerRef.current = peer;
   }
-
-  /* ---------- APPLY INCOMING SIGNAL SAFELY ---------- */
-  let incomingSignal = data.signal;
-
-  if (typeof incomingSignal === "string") {
-    try {
-      incomingSignal = JSON.parse(incomingSignal);
-    } catch (e) {
-      console.error("❌ FAIL: Invalid signal JSON", e);
-      return;
-    }
-  }
-
-  if (!incomingSignal?.type) {
-    console.error("❌ FAIL: Signal missing type", incomingSignal);
+  if (hasSignaledRef.current) {
+    console.warn("⚠️ Offer already applied, ignoring");
     return;
   }
 
-  console.log("✅ Applying signal:", incomingSignal.type);
+  hasSignaledRef.current = true;
 
+  queueMicrotask(() => {
   try {
-    peerRef.current.signal(incomingSignal);
+    console.log(
+  "✅ Applying signal:",
+  data.signal.type,
+  "hasSignaled:",
+  hasSignaledRef.current,
+  "student:",
+  studentId
+);
+
+    peerRef.current?.signal(data.signal);
   } catch (e) {
-    console.error("❌ peer.signal() crashed", e);
-    peerRef.current = peer;
+    console.error("❌ peer.signal failed:", e);
   }
+});
 
-  console.log("✅ Incoming signal type:", data.signal?.type);
-
-  let incomingSignal = data.signal;
-  if (typeof incomingSignal === "string") {
-    try {
-      incomingSignal = JSON.parse(incomingSignal);
-    } catch (e) {
-      console.error("❌ Invalid incoming signal JSON:", e);
-      return;
-    }
-  }
-
-  console.log("✅ Applying signal:", incomingSignal?.type);
-  peerRef.current.signal(incomingSignal);
 }
 
-  } catch {
-    // ignore
-  }
 };
 
 
-  };
+
 
   const sendEvent = (payload) => {
   try {
@@ -331,6 +313,12 @@ export const ProctoringProvider = ({ children }) => {
         audio: true,
       });
 
+      console.log(
+  "🎥 STUDENT TRACKS:",
+  stream.getTracks().map((t) => `${t.kind}:${t.readyState}:${t.enabled}`)
+);
+
+
       mediaStreamRef.current = stream;
       videoRef.current.srcObject = stream;
 
@@ -360,7 +348,7 @@ export const ProctoringProvider = ({ children }) => {
   const stopProctoring = async () => {
     setIsProctoring(false);
     isProctoringRef.current = false;
-
+     hasSignaledRef.current = false;
     setStatus("Stopped");
 
     stopFrameLoop();
