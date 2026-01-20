@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo, useRef, useState } from "react";
-import Peer from "simple-peer";
+import Peer from "simple-peer/simplepeer.min.js";
 
 const ProctoringContext = createContext(null);
 
@@ -103,8 +103,11 @@ export const ProctoringProvider = ({ children }) => {
     console.error("❌ FAIL: No media stream when signal arrived");
     return;
   }
+  if (!mediaStreamRef.current) {
+    console.warn("⚠️ No media stream yet. Start camera before WebRTC.");
+    return;
+  }
 
-  /* ---------- CREATE PEER ON FIRST SIGNAL ---------- */
   if (!peerRef.current) {
     console.log("✅ Creating Student Peer (non-initiator)");
 
@@ -112,9 +115,7 @@ export const ProctoringProvider = ({ children }) => {
       initiator: false,
       trickle: false,
       stream: mediaStreamRef.current,
-      config: {
-        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-      },
+      config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] },
     });
 
     /* ✅ STUDENT → PROCTOR (ONLY ONE SIGNAL HANDLER) */
@@ -140,12 +141,12 @@ export const ProctoringProvider = ({ children }) => {
     });
 
     peer.on("close", () => {
-      console.log("🧹 WebRTC CLOSED (Student)");
+      console.log("🧹 Student WebRTC CLOSED");
       peerRef.current = null;
     });
 
     peer.on("error", (err) => {
-      console.error("❌ WebRTC ERROR (Student):", err);
+      console.error("❌ Student WebRTC ERROR:", err);
       peerRef.current = null;
     });
 
@@ -175,6 +176,27 @@ export const ProctoringProvider = ({ children }) => {
     peerRef.current.signal(incomingSignal);
   } catch (e) {
     console.error("❌ peer.signal() crashed", e);
+    peerRef.current = peer;
+  }
+
+  console.log("✅ Incoming signal type:", data.signal?.type);
+
+  let incomingSignal = data.signal;
+  if (typeof incomingSignal === "string") {
+    try {
+      incomingSignal = JSON.parse(incomingSignal);
+    } catch (e) {
+      console.error("❌ Invalid incoming signal JSON:", e);
+      return;
+    }
+  }
+
+  console.log("✅ Applying signal:", incomingSignal?.type);
+  peerRef.current.signal(incomingSignal);
+}
+
+  } catch {
+    // ignore
   }
 };
 

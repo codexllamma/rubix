@@ -12,7 +12,10 @@ import {
   Search,
   Bell,
   MoreHorizontal,
-  ChevronRight
+  ChevronRight,
+  Menu,       // New Icon
+  HelpCircle, // New Icon
+  Settings    // New Icon
 } from "lucide-react";
 import { DashboardSidebar } from "@/components/DashboardSidebar";
 import { useUser } from "@/context/UserContext"; 
@@ -21,6 +24,7 @@ import examCover from "@/assets/exam-cover.jpg";
 import { ShinyButton } from "@/components/ui/shiny-button";
 import { motion, AnimatePresence } from "framer-motion";
 import { AreaChart, Area, Tooltip, ResponsiveContainer } from 'recharts';
+import { Button } from "@/components/ui/button";
 
 // --- Mock Data ---
 const chartData = [
@@ -66,23 +70,28 @@ const StaggeredText = ({ text, className }) => {
 };
 
 // --- Components ---
+
+// 1. Enhanced Search Bar
 const SearchBar = () => (
-  <div className="relative group w-full max-w-md hidden md:block">
-    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-      <Search className="h-4 w-4 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+  <div className="relative group w-full max-w-lg hidden md:block">
+    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+      <Search className="h-4 w-4 text-slate-400 group-focus-within:text-blue-600 transition-colors" />
     </div>
     <input
       type="text"
-      className="block w-full pl-10 pr-3 py-2 border border-slate-200 rounded-xl leading-5 bg-white/50 text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 sm:text-sm transition-all shadow-sm"
-      placeholder="Search for exams, results, or courses..."
+      className="block w-full pl-11 pr-4 py-2.5 border border-slate-200/60 rounded-2xl leading-5 bg-white/60 backdrop-blur-md text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm group-hover:shadow-md"
+      placeholder="Search exams, courses, or results..."
     />
+    <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none">
+        <span className="text-[10px] font-bold text-slate-300 bg-white border border-slate-200 px-1.5 py-0.5 rounded">⌘ K</span>
+    </div>
   </div>
 );
 
 const NotificationBell = () => (
-  <button className="relative p-2 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-200 transition-all shadow-sm">
-    <Bell className="h-5 w-5" />
-    <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
+  <button className="relative p-2.5 rounded-xl bg-white border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-200 hover:bg-blue-50 transition-all shadow-sm group">
+    <Bell className="h-5 w-5 group-hover:animate-swing" />
+    <span className="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white animate-pulse" />
   </button>
 );
 
@@ -99,6 +108,65 @@ const FilterTabs = ({ tabs, activeTab, setActiveTab }) => (
     ))}
   </div>
 );
+
+// 2. New Header Component
+const Header = ({ username }) => {
+    // Basic date formatting
+    const today = new Date();
+    const dateStr = today.toLocaleDateString("en-US", { weekday: 'short', day: 'numeric', month: 'short' });
+    
+    return (
+       <header className="sticky top-4 z-50 rounded-2xl px-6 py-4 mb-8 bg-white/30 backdrop-blur-xl border border-white/40 shadow-sm flex items-center justify-between gap-6 transition-all">
+    
+    {/* Left: Mobile Menu & Date Widget */}
+    <div className="flex items-center gap-4">
+        <button className="md:hidden p-2 text-slate-600 hover:bg-slate-100/50 rounded-xl transition-colors">
+            <Menu className="h-6 w-6" />
+        </button>
+        <div className="hidden md:flex flex-col">
+            <span className="text-[10px] font-extrabold text-slate-500 uppercase tracking-widest">{dateStr}</span>
+            {/* Updated Logo: Rubix is now Red */}
+            <h1 className="text-2xl font-black text-black-600 leading-none tracking-tighter">
+                Rubix<span className="text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-rose-600">AI</span>
+            </h1>
+        </div>
+    </div>
+
+    {/* Center: Search */}
+    <SearchBar />
+
+    {/* Right: Actions */}
+    <div className="flex items-center gap-3">
+        {/* Help Button */}
+        <button className="hidden sm:flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-white/50 hover:text-red-600 transition-colors">
+            <HelpCircle className="h-4 w-4" />
+            <span>Support</span>
+        </button>
+
+        <div className="h-6 w-px bg-slate-200/50 mx-1 hidden sm:block"></div>
+
+        <NotificationBell />
+        
+        <Link to="/settings">
+            <motion.div 
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            className="flex items-center gap-3 pl-1 pr-2 py-1 rounded-full bg-white/60 border border-slate-200/50 shadow-sm hover:shadow-md transition-all cursor-pointer"
+            >
+            <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-red-500 to-rose-600 p-0.5">
+                <img 
+                src={`https://ui-avatars.com/api/?name=${username}&background=random`} 
+                className="h-full w-full rounded-full border-2 border-white object-cover" 
+                alt="Profile"
+                />
+            </div>
+            <span className="text-xs font-bold text-slate-700 pr-1 hidden lg:block">My Account</span>
+            </motion.div>
+        </Link>
+    </div>
+</header>
+    );
+};
 
 export default function Dashboard() {
   const { user } = useUser();
@@ -134,6 +202,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-screen bg-[#F3F4F6] overflow-hidden font-sans">
+      {/* Background Blobs */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-[-10%] left-[-5%] w-[800px] h-[800px] bg-blue-200/40 rounded-full blur-[120px]" />
         <div className="absolute bottom-[-10%] right-[-5%] w-[600px] h-[600px] bg-indigo-200/40 rounded-full blur-[120px]" />
@@ -142,31 +211,10 @@ export default function Dashboard() {
       <DashboardSidebar />
 
       <main className="flex-1 overflow-y-auto relative z-10">
-        <div className="w-full max-w-[1800px] mx-auto p-6 lg:p-10">
+        <div className="w-full max-w-[1800px] mx-auto px-6 lg:px-10 pb-10">
           
-          {/* Top Bar */}
-          <header className="flex items-center justify-between mb-8 gap-6">
-             <div className="md:hidden">
-                <span className="font-bold text-xl text-slate-800">RubixPRO</span>
-             </div>
-             <SearchBar />
-             <div className="flex items-center gap-3">
-                <NotificationBell />
-                <Link to="/settings">
-                  <motion.div 
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    className="h-10 w-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 p-0.5 shadow-md cursor-pointer"
-                  >
-                     <img 
-                      src={`https://ui-avatars.com/api/?name=${username}&background=random`} 
-                      className="h-full w-full rounded-full border-2 border-white object-cover" 
-                      alt="Profile"
-                     />
-                  </motion.div>
-                </Link>
-             </div>
-          </header>
+          {/* 3. Replaced old header with new Sticky Component */}
+          <Header username={username} />
 
           <motion.div
             variants={containerVariants}
@@ -192,10 +240,10 @@ export default function Dashboard() {
             {/* Stats & Chart Row */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-10">
               
-              {/* --- UPDATED STATS COLUMN --- */}
+              {/* Stats Column */}
               <motion.div variants={itemVariants} className="lg:col-span-4 flex flex-col gap-6 h-full">
                 
-                {/* 1. Completed Card (Enhanced) */}
+                {/* Completed Card */}
                 <motion.div 
                   whileHover={hoverEffect} 
                   className="bg-white/70 backdrop-blur-xl p-6 rounded-[2rem] border border-white/50 shadow-sm flex flex-col justify-between flex-1 cursor-pointer group"
@@ -214,8 +262,6 @@ export default function Dashboard() {
                         Avg: 88%
                       </div>
                    </div>
-                   
-                   {/* Progress Bar */}
                    <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
                       <motion.div 
                         initial={{ width: 0 }} 
@@ -227,7 +273,7 @@ export default function Dashboard() {
                    <p className="text-xs text-slate-400 mt-2 font-medium">80% of semester completed</p>
                 </motion.div>
 
-                {/* 2. Pending Card (Enhanced) */}
+                {/* Pending Card */}
                 <motion.div 
                   whileHover={hoverEffect} 
                   className="bg-white/70 backdrop-blur-xl p-6 rounded-[2rem] border border-white/50 shadow-sm flex flex-col justify-between flex-1 cursor-pointer group"
@@ -246,8 +292,6 @@ export default function Dashboard() {
                         <ChevronRight className="h-5 w-5" />
                       </div>
                    </div>
-
-                   {/* Next Up Context */}
                    <div className="bg-amber-50 rounded-xl p-3 border border-amber-100/50 mt-2">
                       <div className="flex justify-between items-center">
                          <div>
@@ -335,10 +379,17 @@ export default function Dashboard() {
                                <span className="flex items-center gap-2.5"><Clock className="h-5 w-5" /> 2:00 PM</span>
                             </div>
                          </div>
-                         <Link className="text-white"to="/testingRules">
-                            <ShinyButton className="rounded-xl px-10 py-4 text-lg font-bold shadow-lg shadow-blue-500/30">
-                               <span className="text-white">Start Now</span> <ArrowRight className="text-white ml-2 h-5 w-5" />
-                            </ShinyButton>
+                         <Link to="/testingRules">
+                            <Button className="
+                               rounded-xl px-10 py-6 text-lg font-bold text-white 
+                               bg-violet-600/20 backdrop-blur-xl 
+                               border border-violet-400/30
+                               shadow-[inset_0_0_20px_rgba(255,255,255,0.1),inset_0_1px_1px_rgba(255,255,255,0.6),0_10px_25px_rgba(0,0,0,0.3)]
+                               hover:bg-violet-600/30 hover:border-violet-400/50 hover:-translate-y-0.5 
+                               transition-all duration-300
+                            ">
+                               Start Now <ArrowRight className="ml-2 h-5 w-5" />
+                            </Button>
                          </Link>
                       </div>
                    </div>
@@ -394,7 +445,7 @@ export default function Dashboard() {
                              </p>
                              <div className="pt-5 border-t border-slate-100 flex justify-between items-center">
                                 <span className="text-sm font-semibold text-slate-500">{exam.date}</span>
-                                <span className="text-xs font-bold text-blue-500 bg-blue-50 px-3 py-1.5 rounded-lg shadow-sm">
+                                <span className="text-xs font-bold text-white bg-blue-500 px-3 py-1.5 rounded-lg shadow-sm shadow-blue-500/30">
                                    Starts in {exam.startsIn}
                                 </span>
                              </div>
