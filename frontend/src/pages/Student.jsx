@@ -10,9 +10,33 @@ const Student = () => {
 
   useEffect(() => {
     // 1. Setup Camera
-    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
+    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: true })
       .then(stream => {
         if (videoRef.current) videoRef.current.srcObject = stream;
+        // --- AUDIO MONITORING LOGIC ---
+  const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioContext.createMediaStreamSource(stream);
+  const processor = audioContext.createScriptProcessor(2048, 1, 1);
+
+  source.connect(processor);
+  processor.connect(audioContext.destination);
+
+  processor.onaudioprocess = (e) => {
+    // Check if the socket is open before sending
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      const inputData = e.inputBuffer.getChannelData(0);
+      let sum = 0;
+      
+      // Calculate Root Mean Square (RMS) volume
+      for (let i = 0; i < inputData.length; i++) {
+        sum += inputData[i] * inputData[i];
+      }
+      const volume = Math.sqrt(sum / inputData.length);
+
+      // Send volume as JSON text to match main.py logic
+      socketRef.current.send(JSON.stringify({ "audio_level": volume }));
+    }
+  };
       })
       .catch(err => {
         console.error("Camera Error:", err);

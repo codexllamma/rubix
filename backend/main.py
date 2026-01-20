@@ -1,10 +1,10 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-import json, base64, cv2, io
+import json, base64, cv2, io, math, asyncio
 import numpy as np
 import mediapipe as mp
 from PIL import Image
-from scipy.spatial import distance as dist
+from concurrent.futures import ThreadPoolExecutor
 
 app = FastAPI()
 
@@ -16,29 +16,63 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ---------------------------
+# Configuration
+# ---------------------------
+# Lower resolution for AI processing (Significant Speed Boost)
+AI_WIDTH = 480  
+AUDIO_THRESHOLD = 0.015
+MOUTH_THRESHOLD = 0.02
+SMOOTHING_ALPHA = 0.15
+
+# ThreadPool to handle heavy AI tasks without blocking the server
+executor = ThreadPoolExecutor(max_workers=4)
+
+# ---------------------------
 # AI Setup
+# ---------------------------
 mp_face_mesh = mp.solutions.face_mesh
-face_mesh = mp_face_mesh.FaceMesh(static_image_mode=False, max_num_faces=2, refine_landmarks=True)
+face_mesh = mp_face_mesh.FaceMesh(
+    static_image_mode=False, 
+    max_num_faces=2, 
+    refine_landmarks=True,
+    min_detection_confidence=0.5,
+    min_tracking_confidence=0.5
+)
+
+# ---------------------------
+# Helper Classes
+# ---------------------------
+class StudentState:
+    def __init__(self):
+        self.smoothed_yaw = 0.0
+        self.smoothed_pitch = 0.0
+        self.baseline_yaw = 0.0
+        self.baseline_pitch = 0.0
+        self.baseline_set = False
+        self.audio_level = 0.0
+        self.gaze_state = "ON"
 
 class ConnectionManager:
     def __init__(self):
         self.active_students: dict[str, WebSocket] = {}
+        self.student_states: dict[str, StudentState] = {}
         self.proctor: WebSocket = None
 
     async def connect(self, websocket: WebSocket, client_id: str):
         await websocket.accept()
         if client_id == "proctor":
             self.proctor = websocket
-            print("👨‍🏫 Proctor Connected")
         else:
             self.active_students[client_id] = websocket
-            print(f"🎓 Student {client_id} Connected")
+            self.student_states[client_id] = StudentState()
 
     def disconnect(self, client_id: str):
         if client_id == "proctor":
             self.proctor = None
         else:
             self.active_students.pop(client_id, None)
+            self.student_states.pop(client_id, None)
 
     async def send_to_proctor(self, message: dict):
         if self.proctor:
@@ -47,54 +81,199 @@ class ConnectionManager:
             except:
                 self.proctor = None
 
+    def get_state(self, client_id):
+        return self.student_states.get(client_id)
+
 manager = ConnectionManager()
 
+# ---------------------------
+# Heavy AI Processing Function (Runs in Thread)
+# ---------------------------
+# Sensitivity factors from bl.py
+SENSITIVITY_SCALE_YAW = 0.4
+SENSITIVITY_SCALE_PITCH = 0.4
+
+def process_frame_sync(frame_bytes, state: StudentState):
+    """
+    This function runs in a separate thread.
+    It decodes, resizes, and processes the image.
+    """
+    try:
+        # 1. Decode Image
+        nparr = np.frombuffer(frame_bytes, np.uint8)
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        
+        if frame is None: return None
+
+        # 2. Resize for Speed
+        h, w = frame.shape[:2]
+        aspect_ratio = w / h
+        new_w = AI_WIDTH
+        new_h = int(new_w / aspect_ratio)
+        small_frame = cv2.resize(frame, (new_w, new_h))
+
+        # 3. AI Inference
+        results = face_mesh.process(cv2.cvtColor(small_frame, cv2.COLOR_BGR2RGB))
+        
+        status_data = {
+            "risk": "LOW",
+            "msg": "Candidate Present",
+            "snapshot": None
+        }
+
+        if not results.multi_face_landmarks:
+            status_data["risk"] = "HIGH"
+            status_data["msg"] = "CANDIDATE MISSING"
+        
+        elif len(results.multi_face_landmarks) > 1:
+            status_data["risk"] = "HIGH"
+            status_data["msg"] = "MULTIPLE FACES"
+        
+        else:
+            # Single Face Logic
+            landmarks = results.multi_face_landmarks[0].landmark
+            
+            # --- Head Pose ---
+            # Get Raw degrees
+            yaw_raw, pitch_raw, _ = estimate_head_pose(landmarks, new_w, new_h)
+            
+            # --- CRITICAL FIX: APPLY SENSITIVITY SCALING ---
+            # This dampens the angles so normal movements don't trigger alerts
+            yaw_scaled = yaw_raw * SENSITIVITY_SCALE_YAW
+            pitch_scaled = pitch_raw * SENSITIVITY_SCALE_PITCH
+            
+            # Smoothing (Exponential Moving Average)
+            state.smoothed_yaw = (SMOOTHING_ALPHA * state.smoothed_yaw) + ((1 - SMOOTHING_ALPHA) * yaw_scaled)
+            state.smoothed_pitch = (SMOOTHING_ALPHA * state.smoothed_pitch) + ((1 - SMOOTHING_ALPHA) * pitch_scaled)
+
+            # --- Calibration Logic ---
+            # We wait until values are non-zero to calibrate
+            if not state.baseline_set and abs(state.smoothed_yaw) > 0.1:
+                state.baseline_yaw = state.smoothed_yaw
+                state.baseline_pitch = state.smoothed_pitch
+                state.baseline_set = True
+                # Optional: Force state to ON immediately after calibration
+                state.gaze_state = "ON"
+
+            # --- Gaze Logic ---
+            dyaw = state.smoothed_yaw - state.baseline_yaw
+            dpitch = state.smoothed_pitch - state.baseline_pitch
+            
+            # Hysteresis Limits (18.0 as defined in your config)
+            limit = 18.0
+            
+            if state.gaze_state == "ON":
+                if abs(dyaw) > limit or abs(dpitch) > limit: 
+                    state.gaze_state = "OFF"
+            else:
+                # To switch back ON, user must return closer to center (hysteresis)
+                if abs(dyaw) < limit and abs(dpitch) < limit: 
+                    state.gaze_state = "ON"
+
+            if state.gaze_state == "OFF":
+                status_data["risk"] = "HIGH"
+                status_data["msg"] = "LOOKING AWAY"
+
+            # --- Mouth Open ---
+            upper = landmarks[13]
+            lower = landmarks[14]
+            mouth_dist = math.hypot(upper.x - lower.x, upper.y - lower.y)
+            
+            if state.audio_level > AUDIO_THRESHOLD and mouth_dist > MOUTH_THRESHOLD:
+                status_data["risk"] = "HIGH"
+                status_data["msg"] = "TALKING DETECTED"
+
+        # Only encode snapshot if needed
+        if status_data["risk"] == "HIGH":
+            _, buffer = cv2.imencode('.jpg', small_frame)
+            status_data["snapshot"] = base64.b64encode(buffer).decode('utf-8')
+
+        return status_data
+
+    except Exception as e:
+        print(f"AI Error: {e}")
+        return None
+
+# Helper from previous step (Simplified for thread safety)
+def estimate_head_pose(landmarks, w, h):
+    # (Same SolvePnP logic as provided in previous response)
+    # Copied here for completeness or imported
+    try:
+        # Standard 3D model points
+        model_points = np.array([
+            (0, 0, 0), (0, -330, -65), (-225, 170, -135), 
+            (225, 170, -135), (-150, -150, -125), (150, -150, -125)
+        ], dtype=np.float64)
+
+        # 2D Image points
+        image_points = np.array([
+            (landmarks[1].x * w, landmarks[1].y * h),
+            (landmarks[152].x * w, landmarks[152].y * h),
+            (landmarks[33].x * w, landmarks[33].y * h),
+            (landmarks[263].x * w, landmarks[263].y * h),
+            (landmarks[61].x * w, landmarks[61].y * h),
+            (landmarks[291].x * w, landmarks[291].y * h)
+        ], dtype=np.float64)
+
+        focal_length = w
+        center = (w/2, h/2)
+        camera_matrix = np.array([[focal_length, 0, center[0]], [0, focal_length, center[1]], [0, 0, 1]], dtype=np.float64)
+
+        success, rvec, _ = cv2.solvePnP(model_points, image_points, camera_matrix, np.zeros((4,1)), flags=cv2.SOLVEPNP_ITERATIVE)
+        if not success: return 0,0,0
+        
+        rmat, _ = cv2.Rodrigues(rvec)
+        sy = math.sqrt(rmat[0,0]**2 + rmat[1,0]**2)
+        pitch = -math.degrees(math.atan2(rmat[2,1], rmat[2,2]))
+        yaw = math.degrees(math.atan2(-rmat[2,0], sy))
+        roll = math.degrees(math.atan2(rmat[1,0], rmat[0,0]))
+        return yaw, pitch, roll
+    except:
+        return 0,0,0
+
+# ---------------------------
+# WebSocket Endpoint
+# ---------------------------
 @app.websocket("/ws/{client_id}")
 async def websocket_endpoint(websocket: WebSocket, client_id: str):
     await manager.connect(websocket, client_id)
+    loop = asyncio.get_event_loop()
+    
     try:
         while True:
-            # 1. Use generic receive to handle Bytes or Text
+            # 1. Receive Data
             message = await websocket.receive()
-            
-            # 2. Handle Student Binary Frames
-            if "bytes" in message:
-                image_bytes = message["bytes"]
-                pil_image = Image.open(io.BytesIO(image_bytes))
-                frame = np.array(pil_image)
-                if frame.shape[2] == 4: frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2RGB)
+            state = manager.get_state(client_id)
+            if not state and client_id != "proctor": break
 
-                # AI Analysis
-                results = face_mesh.process(frame)
-                risk_level, status_msg = "LOW", "Candidate Present"
-                
-                if results.multi_face_landmarks:
-                    if len(results.multi_face_landmarks) > 1:
-                        risk_level, status_msg = "HIGH", "MULTIPLE FACES"
-                    else:
-                        pts = results.multi_face_landmarks[0].landmark
-                        eye_center = (pts[33].x + pts[263].x) / 2
-                        # Head Turn
-                        if abs(pts[1].x - eye_center) > 0.05:
-                            risk_level, status_msg = "HIGH", "LOOKING AWAY"
-                        # Talking
-                        A = dist.euclidean((pts[13].x, pts[13].y), (pts[14].x, pts[14].y))
-                        B = dist.euclidean((pts[78].x, pts[78].y), (pts[308].x, pts[308].y))
-                        if (A / B if B != 0 else 0) > 0.5:
-                            risk_level, status_msg = "HIGH", "TALKING DETECTED"
-                else:
-                    risk_level, status_msg = "HIGH", "CANDIDATE MISSING"
+            # 2. Update Audio (Fast, synchronous)
+            if "text" in message:
+                try:
+                    data = json.loads(message["text"])
+                    if "audio_level" in data: state.audio_level = float(data["audio_level"])
+                except: pass
 
-                # Forward to Proctor
-                await manager.send_to_proctor({
-                    "student_id": client_id,
-                    "value": status_msg,
-                    "risk": risk_level,
-                    "snapshot": base64.b64encode(image_bytes).decode('utf-8') if risk_level == "HIGH" else None
-                })
+            # 3. Process Video (Heavy, run in ThreadPool)
+            if "bytes" in message and client_id != "proctor":
+                # Run the synchronous function in the executor
+                # This ensures the main event loop isn't blocked
+                result = await loop.run_in_executor(
+                    executor, 
+                    process_frame_sync, 
+                    message["bytes"], 
+                    state
+                )
+
+                if result:
+                    await manager.send_to_proctor({
+                        "student_id": client_id,
+                        "value": result["msg"],
+                        "risk": result["risk"],
+                        "snapshot": result["snapshot"]
+                    })
 
     except WebSocketDisconnect:
         manager.disconnect(client_id)
     except Exception as e:
-        print(f"Loop Error: {e}")
+        print(f"Error: {e}")
         manager.disconnect(client_id)

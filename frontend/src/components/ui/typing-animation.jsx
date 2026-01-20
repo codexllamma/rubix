@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { motion, useInView } from "motion/react";
+// CHANGE 1: Import from "framer-motion" instead of "motion/react"
+import { motion, useInView } from "framer-motion"; 
 
 import { cn } from "@/lib/utils"
 
@@ -20,9 +21,8 @@ export function TypingAnimation({
   cursorStyle = "line",
   ...props
 }) {
-  const MotionComponent = motion.create(Component, {
-    forwardMotionProps: true,
-  })
+  // CHANGE 2: Use the standard motion() wrapper instead of motion.create()
+  const MotionComponent = motion(Component);
 
   const [displayedText, setDisplayedText] = useState("")
   const [currentWordIndex, setCurrentWordIndex] = useState(0)

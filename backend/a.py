@@ -42,8 +42,8 @@ mp_drawing_styles = mp.solutions.drawing_styles
 # Sensitivity control
 # ---------------------------
 SMOOTHING_ALPHA = 0.15
-SENSITIVITY_SCALE_YAW = 0.27
-SENSITIVITY_SCALE_PITCH = 0.27
+SENSITIVITY_SCALE_YAW = 0.4
+SENSITIVITY_SCALE_PITCH = 0.4
 
 ON_LIMIT = 18.0
 OFF_LIMIT = 18.0
@@ -226,6 +226,12 @@ while True:
 
 
     # -------- UI --------
+
+    if current_face_count > 1:
+        cv2.putText(frame, "MULTIPLE FACES DETECTED",
+                    (30, 130),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+        
     cv2.putText(frame, gaze_status, (30, 40),
                 cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
     if lip_status == "SPEAKING (FLAG)":
