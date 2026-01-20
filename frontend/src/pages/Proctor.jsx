@@ -75,6 +75,8 @@ const Proctor = () => {
     });
 
     peer.on("signal", (signal) => {
+      console.log("📤 Proctor generated signal:", signal?.type);
+
       if (socketRef.current?.readyState === WebSocket.OPEN) {
         socketRef.current.send(
           JSON.stringify({

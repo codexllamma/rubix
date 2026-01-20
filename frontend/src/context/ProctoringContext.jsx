@@ -146,6 +146,9 @@ export const ProctoringProvider = ({ children }) => {
 
         peerRef.current = peer;
       }
+      console.log("✅ Incoming signal type:", data.signal?.type);
+      console.log("✅ Stream tracks:", mediaStreamRef.current?.getTracks()?.map(t => `${t.kind}:${t.readyState}`));
+      console.log("✅ Calling peer.signal now...");
 
       peerRef.current.signal(data.signal);
     }
