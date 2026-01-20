@@ -123,10 +123,10 @@ export const ProctoringProvider = ({ children }) => {
     }
   };
 
-  const startFrameLoop = (fps = 2) => {
+  const startFrameLoop = () => {
     stopFrameLoop();
 
-    const intervalMs = Math.floor(1000 / fps);
+    const intervalMs = 10000
 
     intervalRef.current = setInterval(() => {
       try {
