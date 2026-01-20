@@ -335,9 +335,9 @@ export default function Dashboard() {
                                <span className="flex items-center gap-2.5"><Clock className="h-5 w-5" /> 2:00 PM</span>
                             </div>
                          </div>
-                         <Link to="/testingRules">
+                         <Link className="text-white"to="/testingRules">
                             <ShinyButton className="rounded-xl px-10 py-4 text-lg font-bold shadow-lg shadow-blue-500/30">
-                               Start Now <ArrowRight className="ml-2 h-5 w-5" />
+                               <span className="text-white">Start Now</span> <ArrowRight className="text-white ml-2 h-5 w-5" />
                             </ShinyButton>
                          </Link>
                       </div>
