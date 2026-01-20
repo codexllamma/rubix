@@ -7,6 +7,7 @@ import QuestionProgress from "@/components/QuestionProgress.jsx";
 import QuestionCard from "@/components/QuestionCard.jsx";
 import QuestionNavigator from "@/components/QuestionNavigator.jsx";
 import ExamNavigation from "@/components/ExamNavigation.jsx";
+import ExamResults from "@/components/ExamResults.jsx";
 
 import {
   AlertDialog,
@@ -147,11 +148,35 @@ const Exam = () => {
 
   const handleFinishExam = useCallback(() => setShowFinishDialog(true), []);
 
-  const confirmFinish = useCallback(() => {
+ const confirmFinish = useCallback(() => {
     setExamFinished(true);
     setShowFinishDialog(false);
     stopProctoring();
   }, [stopProctoring]);
+
+  if (examFinished) {
+    const score = Object.entries(answers).reduce((acc, [qNum, ans]) => {
+      const question = examData.questions[Number(qNum) - 1];
+      if (ans === question.correctAnswer) {
+        return acc + question.positivePoints;
+      }
+      return acc - question.negativePoints;
+    }, 0);
+
+    const timeTaken = examData.duration - timeRemaining;
+
+    return (
+      <ExamResults
+        examTitle={examData.title}
+        studentId={examData.studentId}
+        timeTaken={timeTaken}
+        totalDuration={examData.duration}
+        totalQuestions={totalQuestions}
+        answeredCount={Object.keys(answers).length}
+        score={score}
+      />
+    );
+  }
 
   if (examFinished) {
     const score = Object.entries(answers).reduce((acc, [qNum, ans]) => {
@@ -175,7 +200,28 @@ const Exam = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="relative min-h-screen overflow-hidden bg-blue-50">
+ 
+  {/* ===== Ambient Gradient Background ===== */}
+  <div className="pointer-events-none absolute inset-0 -z-10">
+    {/* Top-left glow */}
+    <div className="absolute -top-40 -left-40 h-[600px] w-[600px] rounded-full 
+                    bg-gradient-to-br from-sky-200/60 via-blue-200/40 to-transparent 
+                    blur-3xl" />
+
+    {/* Bottom-right glow */}
+    <div className="absolute bottom-0 right-0 h-[700px] w-[700px] rounded-full 
+                    bg-gradient-to-tr from-cyan-200/50 via-indigo-200/30 to-transparent 
+                    blur-3xl" />
+
+    {/* Soft base wash */}
+    <div className="absolute inset-0 
+                    bg-gradient-to-b from-white/70 via-white/40 to-white/80" />
+  </div>
+
+  {/* EVERYTHING ELSE GOES BELOW — UNCHANGED */}
+
+
       <ExamHeader title={examData.title} studentId={username} timeRemaining={timeRemaining} onFinish={handleFinishExam} />
 
       {/* ✅ Hidden camera elements for monitoring */}
@@ -192,12 +238,23 @@ const Exam = () => {
         </div>
       </div>
 
-      <main className="flex-1 max-w-7xl mx-auto px-6 py-6 w-full">
+      <main className="
+      max-w-[89rem] mx-auto
+      
+      mt-10
+    flex-1 w-full p-16    bg-white/60
+    backdrop-blur-xl
+    border border-white/30
+    rounded-2xl
+    shadow-[0_20px_60px_-20px_rgba(0,0,0,0.25)]
+  ">
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
           <div className="lg:col-span-2 space-y-6">
             <QuestionProgress current={currentQuestion} total={totalQuestions} />
 
             <QuestionCard
+            
               question={currentQuestionData}
               selectedAnswer={answers[currentQuestion]}
               onAnswerSelect={handleAnswerSelect}

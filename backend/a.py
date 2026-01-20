@@ -5,7 +5,7 @@ from scipy.spatial import distance as dist
 from datetime import datetime
 import threading
 import sounddevice as sd
-import os
+from ultralytics import YOLO
 import math
 import time
 
@@ -14,6 +14,8 @@ import time
 # ---------------------------
 AUDIO_THRESHOLD = 0.015
 MOUTH_THRESHOLD = 0.02
+CALIBRATION_FRAMES = 40
+calibration_count = 0
 
 voice_active = False
 mouth_open = False
@@ -37,13 +39,24 @@ threading.Thread(target=start_audio_stream, daemon=True).start()
 mp_face_mesh = mp.solutions.face_mesh
 mp_drawing = mp.solutions.drawing_utils
 mp_drawing_styles = mp.solutions.drawing_styles
+# ---------------------------
+# YOLO Object Detection (NEW)
+# ---------------------------
+yolo_model = YOLO("yolov8s.pt")  # auto-downloads
+yolo_model.fuse()
+yolo_model.conf = 0.25   # default 0.25 (lower = more detections)
+yolo_model.iou = 0.45
+
+YOLO_INTERVAL = 1  # run every N frames for speed
+frame_count = 0
+phone_detected = False
 
 # ---------------------------
 # Sensitivity control
 # ---------------------------
 SMOOTHING_ALPHA = 0.15
-SENSITIVITY_SCALE_YAW = 0.4
-SENSITIVITY_SCALE_PITCH = 0.4
+SENSITIVITY_SCALE_YAW = 0.3
+SENSITIVITY_SCALE_PITCH = 0.3
 
 ON_LIMIT = 18.0
 OFF_LIMIT = 18.0
@@ -140,6 +153,36 @@ while True:
     color = (255, 255, 255)
     if not ret:
         break
+    frame_count += 1
+
+    if frame_count % YOLO_INTERVAL == 0:
+        phone_detected = False
+
+        small_frame = cv2.resize(frame, (640, 360))
+        results = yolo_model(small_frame, verbose=False)
+
+        for box in results[0].boxes:
+            cls = int(box.cls[0])
+            label = yolo_model.names[cls]
+            conf = float(box.conf[0])
+
+            if label == "cell phone" and conf > 0.4:
+                phone_detected = True
+
+                x1, y1, x2, y2 = map(int, box.xyxy[0])
+
+                # scale back to original size
+                scale_x = frame.shape[1] / 640
+                scale_y = frame.shape[0] / 360
+
+                x1 = int(x1 * scale_x)
+                x2 = int(x2 * scale_x)
+                y1 = int(y1 * scale_y)
+                y2 = int(y2 * scale_y)
+
+                cv2.rectangle(frame, (x1,y1), (x2,y2), (0,0,255), 2)
+                cv2.putText(frame, "PHONE", (x1, y1-10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,0,255), 2)
 
     h, w = frame.shape[:2]
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -181,16 +224,22 @@ while True:
             smoothed_roll = smooth_value(smoothed_roll, roll_raw, SMOOTHING_ALPHA)
 
             if not BASELINE_SET:
-                BASELINE_YAW = smoothed_yaw
-                BASELINE_PITCH = smoothed_pitch
-                BASELINE_SET = True
-                gaze_status = "CALIBRATED"
+                calibration_count += 1
+                gaze_status = "CALIBRATING... sit normally"
+
+                if calibration_count > CALIBRATION_FRAMES:
+                    print("Calibrating")
+                    BASELINE_YAW = smoothed_yaw
+                    BASELINE_PITCH = smoothed_pitch
+                    BASELINE_SET = True
+                    gaze_status = "CALIBRATED"
+
 
             dyaw = smoothed_yaw - BASELINE_YAW
             dpitch = smoothed_pitch - BASELINE_PITCH
 
             if gaze_state == "ON":
-                if abs(dyaw) > OFF_LIMIT or abs(dpitch) > OFF_LIMIT:
+                if abs(dyaw) > OFF_LIMIT or (dpitch < -24 or dpitch > 18):
                     gaze_state = "OFF"
             else:
                 if abs(dyaw) < ON_LIMIT and abs(dpitch) < ON_LIMIT:
@@ -226,6 +275,10 @@ while True:
 
 
     # -------- UI --------
+    if phone_detected:
+        cv2.putText(frame, "PHONE DETECTED",
+                (30, 160),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0,0,255), 2)
 
     if current_face_count > 1:
         cv2.putText(frame, "MULTIPLE FACES DETECTED",
@@ -239,7 +292,7 @@ while True:
         cv2.FONT_HERSHEY_SIMPLEX, 0.8, lip_color, 2)
 
     cv2.imshow("Gaze + Lip Sync Detection", frame)
-
+    
     if cv2.waitKey(1) & 0xFF == ord('q'):
         break
 
