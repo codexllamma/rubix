@@ -194,26 +194,7 @@ export const ProctoringProvider = ({ children }) => {
     console.error("❌ peer.signal() crashed", e);
     peerRef.current = peer;
   }
-
-  console.log("✅ Incoming signal type:", data.signal?.type);
-
-  let incomingSignal = data.signal;
-  if (typeof incomingSignal === "string") {
-    try {
-      incomingSignal = JSON.parse(incomingSignal);
-    } catch (e) {
-      console.error("❌ Invalid incoming signal JSON:", e);
-      return;
-    }
-  }
-
-  console.log("✅ Applying signal:", incomingSignal?.type);
-  peerRef.current.signal(incomingSignal);
-}
-
-  } catch {
-    // ignore
-  }
+  });
 };
 
 
