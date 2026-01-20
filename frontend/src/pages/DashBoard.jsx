@@ -10,7 +10,9 @@ import {
   FileText,
 } from "lucide-react";
 import { DashboardSidebar } from "@/components/DashboardSidebar";
-import { Link, useLocation } from "react-router-dom";
+// 1. IMPORT THE CONTEXT HOOK
+import { useUser } from "@/context/UserContext"; 
+import { Link } from "react-router-dom";
 import examCover from "@/assets/exam-cover.jpg";
 import { ShinyButton } from "@/components/ui/shiny-button";
 import { motion } from "framer-motion";
@@ -86,7 +88,6 @@ function StatCard({ icon: Icon, label, value, variant = "default" }) {
 
   return (
     <motion.div
-      // FIX: Added delay: 0 and reduced stiffness for smoother lift
       whileHover={{ 
         y: -5, 
         transition: { delay: 0, type: "spring", stiffness: 120, damping: 20 } 
@@ -120,8 +121,11 @@ function ActivityItem({ title, subtitle, icon: Icon, iconBg }) {
 }
 
 export default function Dashboard() {
-  const location = useLocation();
-  const username = location.state?.username || "Student";
+  // 2. USE CONTEXT INSTEAD OF LOCATION
+  const { user } = useUser();
+  
+  // 3. Derived the name from the global context
+  const username = user?.name || "Student";
 
   // --- Smoother Global Entrance Variants ---
   const containerVariants = {
@@ -163,7 +167,8 @@ export default function Dashboard() {
         <div className="absolute bottom-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200/40 rounded-full blur-[100px]" />
       </div>
 
-      <DashboardSidebar username={username} />
+      {/* Sidebar handles its own user data now, no props needed */}
+      <DashboardSidebar />
 
       <main className="flex-1 overflow-y-auto relative z-10">
         <motion.div
@@ -209,7 +214,6 @@ export default function Dashboard() {
                 </div>
 
                 <motion.div 
-                  // FIX: Added delay: 0 to separate hover from entrance staggering
                   whileHover={{ 
                     scale: 1.01, 
                     transition: { delay: 0, type: "spring", stiffness: 120, damping: 20 } 
@@ -279,7 +283,6 @@ export default function Dashboard() {
                   {upcomingExams.map((exam) => (
                     <motion.div
                       key={exam.code}
-                      // FIX: Added delay: 0 here as well
                       whileHover={{ 
                         y: -3, 
                         transition: { delay: 0, type: "spring", stiffness: 120, damping: 20 } 

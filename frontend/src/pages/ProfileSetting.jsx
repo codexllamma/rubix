@@ -1,7 +1,7 @@
-import React, { useState } from "react";
-import { useLocation } from "react-router-dom";
+import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { DashboardSidebar } from "@/components/DashboardSidebar"; // Adjust path as needed
+import { useUser } from "@/context/UserContext"; // 1. IMPORT CONTEXT
+import { DashboardSidebar } from "../components/DashboardSidebar"; 
 import {
   User,
   Mail,
@@ -16,7 +16,7 @@ import {
   Building
 } from "lucide-react";
 
-// --- Animation Variants (Consistent with Dashboard) ---
+// --- Animation Variants ---
 const containerVariants = {
   hidden: { opacity: 0 },
   show: {
@@ -30,8 +30,9 @@ const itemVariants = {
   show: { opacity: 1, y: 0, transition: { type: "spring", stiffness: 80, damping: 15 } }
 };
 
-// --- Reusable Input Component ---
-const InputGroup = ({ label, icon: Icon, defaultValue, type = "text", placeholder }) => (
+// --- Updated Input Component (Controlled) ---
+// Changed to accept 'value', 'onChange', and 'name' for real-time state management
+const InputGroup = ({ label, icon: Icon, value, onChange, name, type = "text", placeholder }) => (
   <div className="space-y-2">
     <label className="text-xs font-bold text-slate-500 uppercase tracking-wider">{label}</label>
     <div className="relative group">
@@ -40,7 +41,9 @@ const InputGroup = ({ label, icon: Icon, defaultValue, type = "text", placeholde
       </div>
       <input
         type={type}
-        defaultValue={defaultValue}
+        name={name}
+        value={value} 
+        onChange={onChange}
         placeholder={placeholder}
         className="w-full bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
       />
@@ -75,25 +78,57 @@ const ToggleSwitch = ({ label, description, defaultChecked }) => {
 };
 
 export default function ProfileSettings() {
-  const location = useLocation();
-  const username = location.state?.username || "Student";
+  // 2. Get Global User Data & Updater Function
+  const { user, updateUser } = useUser();
+  
+  // 3. Local State for the Form (Controlled Inputs)
+  const [formData, setFormData] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    department: ""
+  });
+
   const [isSaving, setIsSaving] = useState(false);
 
+  // 4. Load global data into local form state when page loads
+  useEffect(() => {
+    if(user) {
+      setFormData({
+        name: user.name || "",
+        email: user.email || "",
+        phone: user.phone || "",
+        department: user.department || ""
+      });
+    }
+  }, [user]);
+
+  // 5. Handle Typing Changes
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  // 6. Save and Push to Global Context
   const handleSave = () => {
     setIsSaving(true);
-    setTimeout(() => setIsSaving(false), 2000); // Simulate API call
+    
+    // This updates the Context, which instantly updates the Sidebar
+    updateUser(formData);
+
+    setTimeout(() => setIsSaving(false), 2000); 
   };
 
   return (
     <div className="flex h-screen bg-[#F3F4F6] overflow-hidden font-sans">
-      {/* Background Blobs (Matches Dashboard) */}
+      {/* Background Blobs */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-[-10%] left-[-5%] w-[500px] h-[500px] bg-blue-200/40 rounded-full blur-[100px]" />
         <div className="absolute bottom-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200/40 rounded-full blur-[100px]" />
       </div>
 
-      {/* Sidebar */}
-      <DashboardSidebar username={username} />
+      {/* Sidebar - No props needed, it uses Context internally now */}
+      <DashboardSidebar />
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto relative z-10">
@@ -110,7 +145,7 @@ export default function ProfileSettings() {
               <p className="text-slate-500 font-medium">Manage your account settings and preferences.</p>
             </div>
             
-            {/* Save Button (Floating on Mobile, fixed here for Desktop) */}
+            {/* Save Button */}
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.95 }}
@@ -139,7 +174,8 @@ export default function ProfileSettings() {
                 <div className="relative w-32 h-32 mx-auto mb-4 group">
                   <div className="w-full h-full rounded-full p-1 bg-gradient-to-tr from-blue-500 to-indigo-500">
                     <img 
-                      src={`https://ui-avatars.com/api/?name=${username}&background=random`} 
+                      // Use global user name for avatar generation
+                      src={`https://ui-avatars.com/api/?name=${formData.name || "User"}&background=random`} 
                       alt="Profile" 
                       className="w-full h-full rounded-full object-cover border-4 border-white"
                     />
@@ -149,8 +185,9 @@ export default function ProfileSettings() {
                   </button>
                 </div>
                 
-                <h2 className="text-xl font-bold text-slate-800">{username}</h2>
-                <p className="text-sm text-slate-500 font-medium mb-4">Senior Student • Computer Science</p>
+                {/* Display Live Name from Form Data */}
+                <h2 className="text-xl font-bold text-slate-800">{formData.name || "Student Name"}</h2>
+                <p className="text-sm text-slate-500 font-medium mb-4">Senior Student • {formData.department}</p>
                 
                 <div className="flex justify-center gap-2">
                   <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs font-bold border border-blue-100">
@@ -191,11 +228,40 @@ export default function ProfileSettings() {
                   <h3 className="text-lg font-bold text-slate-800">Personal Information</h3>
                 </div>
                 
+                {/* KEY CHANGE: We now pass 'value', 'name', and 'onChange' 
+                   so typing updates the 'formData' state.
+                */}
                 <div className="grid md:grid-cols-2 gap-6">
-                  <InputGroup label="Full Name" icon={User} defaultValue={username} />
-                  <InputGroup label="Email Address" icon={Mail} defaultValue="student@university.edu" type="email" />
-                  <InputGroup label="Phone Number" icon={Phone} defaultValue="+1 (555) 000-1234" type="tel" />
-                  <InputGroup label="Department" icon={Building} defaultValue="Computer Science" />
+                  <InputGroup 
+                    label="Full Name" 
+                    icon={User} 
+                    name="name"
+                    value={formData.name} 
+                    onChange={handleChange} 
+                  />
+                  <InputGroup 
+                    label="Email Address" 
+                    icon={Mail} 
+                    name="email"
+                    value={formData.email} 
+                    onChange={handleChange}
+                    type="email" 
+                  />
+                  <InputGroup 
+                    label="Phone Number" 
+                    icon={Phone} 
+                    name="phone"
+                    value={formData.phone} 
+                    onChange={handleChange}
+                    type="tel" 
+                  />
+                  <InputGroup 
+                    label="Department" 
+                    icon={Building} 
+                    name="department"
+                    value={formData.department} 
+                    onChange={handleChange}
+                  />
                 </div>
               </motion.div>
 
