@@ -16,7 +16,6 @@ import { ShinyButton } from "@/components/ui/shiny-button";
 import { TypingAnimation } from "@/components/ui/typing-animation";
 import { BackgroundBeams } from "@/components/ui/background-beams";
 import { Button } from "@/components/ui/button";
-import { ArrowRight } from "lucide-react";
 import { motion } from "framer-motion"; // Import motion
 
 // --- Enhanced Stat Card ---
