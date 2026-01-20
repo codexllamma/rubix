@@ -23,7 +23,7 @@ function App() {
         
         {/* Step 3: Student (Monitoring Lobby) */}
         {/* Note: In TestingRules.jsx, we navigate to "/exam" which loads Student */}
-        <Route path="/exam" element={<Student />} /> 
+        <Route path="/student" element={<Student />} /> 
         
         {/* Step 4: The Actual Exam Paper (Questions) */}
         {/* Note: In Student.jsx, we navigate to "/exam-paper" which loads Exam */}

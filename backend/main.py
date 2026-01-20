@@ -6,7 +6,7 @@ import base64
 import math
 import traceback
 import asyncio
-
+import time
 import cv2
 import numpy as np
 import mediapipe as mp
@@ -37,8 +37,8 @@ AUDIO_THRESHOLD = 0.015
 MOUTH_THRESHOLD = 0.02
 SMOOTHING_ALPHA = 0.15
 
-SENSITIVITY_SCALE_YAW = 0.4
-SENSITIVITY_SCALE_PITCH = 0.4
+SENSITIVITY_SCALE_YAW = 0.27
+SENSITIVITY_SCALE_PITCH = 0.27
 
 executor = ThreadPoolExecutor(max_workers=4)
 
@@ -275,11 +275,15 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
     await websocket.accept()
     await manager.connect(websocket, client_id)
 
+    print(f"✅ WS CONNECTED: client_id={client_id}")
+    print(f"   manager.proctor exists? {bool(manager.proctor)}")
+
     try:
         while True:
             message = await websocket.receive()
 
-            # ignore non-receive events
+            print(f"\n📩 RECV: client_id={client_id} keys={list(message.keys())} type={message.get('type')}")
+
             if message.get("type") != "websocket.receive":
                 continue
 
@@ -288,13 +292,18 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
             # -----------------------------
             text_data = message.get("text")
             if text_data is not None:
+                print(f"📝 TEXT from {client_id}: {text_data[:200]}")
+
                 try:
                     data = json.loads(text_data)
-                except:
+                except Exception as e:
+                    print("❌ JSON parse failed:", repr(e))
                     continue
 
                 # audio updates from student
                 if client_id != "proctor" and "audio_level" in data:
+                    print(f"🎙️ AUDIO {client_id}: level={data.get('audio_level')}")
+
                     state = manager.get_state(client_id)
                     if state:
                         try:
@@ -306,9 +315,13 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
                 # WebRTC signaling
                 if data.get("type") == "signal":
                     target_id = data.get("target_id")
+                    print(f"📡 SIGNAL from {client_id} -> target={target_id}")
+
                     if target_id:
                         data["sender_id"] = client_id
+                        print(f"➡️ Forwarding SIGNAL to {target_id}")
                         await manager.send_to_target(target_id, data)
+                        print(f"✅ SIGNAL forwarded to {target_id}")
                     continue
 
             # -----------------------------
@@ -316,11 +329,17 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
             # -----------------------------
             image_bytes = message.get("bytes")
             if image_bytes is not None and client_id != "proctor":
+                print(f"🖼️ FRAME BYTES from {client_id}: {len(image_bytes)} bytes")
+
                 state = manager.get_state(client_id)
                 if not state:
+                    print(f"❌ No state found for {client_id}")
                     continue
 
                 loop = asyncio.get_running_loop()
+
+                t0 = time.time()
+                print(f"⚙️ Processing frame for {client_id} ...")
 
                 result = await loop.run_in_executor(
                     executor,
@@ -329,25 +348,38 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
                     state,
                 )
 
-                if result and manager.proctor:
-                    await manager.send_to_target(
-                        "proctor",
-                        {
-                            "student_id": client_id,
-                            "value": result["msg"],
-                            "risk": result["risk"],
-                            "snapshot": result["snapshot"],
-                        },
-                    )
+                dt = time.time() - t0
+                print(f"✅ Processed frame for {client_id} in {dt:.3f}s | result={bool(result)}")
+
+                if result:
+                    if not manager.proctor:
+                        print("❌ Proctor is NOT connected, cannot send logs")
+                    else:
+                        print(
+                            f"🚨 RESULT for {client_id}: msg={result.get('msg')} risk={result.get('risk')} snapshot_len={len(result.get('snapshot') or '')}"
+                        )
+                        print("📤 Sending result to PROCTOR")
+
+                        await manager.send_to_target(
+                            "proctor",
+                            {
+                                "student_id": client_id,
+                                "value": result["msg"],
+                                "risk": result["risk"],
+                                "snapshot": result["snapshot"],
+                            },
+                        )
+
+                        print("✅ Log sent to proctor")
 
     except WebSocketDisconnect:
-        pass
+        print(f"🔴 WS DISCONNECT: client_id={client_id}")
     except Exception as e:
         print("WS ERROR:", repr(e))
         traceback.print_exc()
     finally:
+        print(f"🧹 Cleanup disconnect: client_id={client_id}")
         manager.disconnect(client_id)
-
 
 # ---------------------------------------------------------
 # ✅ Test WebSocket Endpoint
