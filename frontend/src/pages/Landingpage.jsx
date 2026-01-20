@@ -166,7 +166,7 @@ const Landingpage = () => {
                 key="intro-video"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0, transition: { duration: 2.0, ease: "easeInOut" } }} 
+                exit={{ opacity: 0, transition: { duration: 2.1, ease: "easeInOut" } }} 
                 className="fixed inset-0 z-40 bg-black flex items-center justify-center p-4"
             >
                 <video
