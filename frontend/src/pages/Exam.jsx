@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { examData } from "@/data/questions.js";
 import { useLocation, useNavigate } from "react-router-dom"; // Added useNavigate
-
+import { AnimatePresence, motion } from "framer-motion";
 import ExamHeader from "@/components/ExamHeader.jsx";
 import QuestionProgress from "@/components/QuestionProgress.jsx";
 import QuestionCard from "@/components/QuestionCard.jsx";
@@ -28,7 +28,7 @@ import {
 
 import { useProctoring } from "../context/ProctoringContext";
 
-const MAX_STRIKES = 3;
+const MAX_STRIKES = 100;
 
 const Exam = () => {
   const location = useLocation();

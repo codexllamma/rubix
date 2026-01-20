@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
-import Peer from "simple-peer";
+import Peer from "simple-peer/simplepeer.min.js";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -34,6 +34,16 @@ const Proctor = () => {
 
   const WS_BASE = import.meta.env.VITE_WS_HOST;
 
+  const toggleLiveFeed = (studentId) => {
+  if (!studentId) return;
+
+  if (peersRef.current[studentId]) {
+    stopLiveFeed(studentId);
+  } else {
+    startLiveFeed(studentId);
+  }
+  };
+
   // ✅ Debug counters
   const debugRef = useRef({
     totalMessages: 0,
@@ -65,6 +75,8 @@ const Proctor = () => {
     });
 
     peer.on("signal", (signal) => {
+      console.log("📤 Proctor generated signal:", signal?.type);
+
       if (socketRef.current?.readyState === WebSocket.OPEN) {
         socketRef.current.send(
           JSON.stringify({
@@ -95,6 +107,36 @@ const Proctor = () => {
 
     peersRef.current[studentId] = peer;
   };
+    
+  const stopLiveFeed = (studentId) => {
+  const peer = peersRef.current[studentId];
+
+  if (peer) {
+    try {
+      peer.destroy();
+    } catch {}
+    delete peersRef.current[studentId];
+  }
+
+  setActiveStreams((prev) => {
+    const copy = { ...prev };
+    delete copy[studentId];
+    return copy;
+  });
+
+  // optional: tell student to stop too (recommended)
+  if (socketRef.current?.readyState === WebSocket.OPEN) {
+    socketRef.current.send(
+      JSON.stringify({
+        type: "stop_live",
+        target_id: studentId,
+      })
+    );
+  }
+
+     console.log("🛑 Live feed stopped for", studentId);
+   };
+
 
   const clearStudentLogs = (studentId) => {
     setLogsByStudent((prev) => {
@@ -235,7 +277,7 @@ const Proctor = () => {
       peersRef.current = {};
       setActiveStreams({});
     };
-  }, [WS_BASE, selectedStudentId]);
+  }, [WS_BASE]);
 
   const studentList = useMemo(() => {
     const ids = Object.keys(students);
@@ -306,6 +348,8 @@ const Proctor = () => {
               const s = students[sid];
               const isSelected = sid === selectedStudentId;
               const high = s?.lastRisk === "HIGH";
+              const isLive = !!activeStreams[sid];
+
 
               return (
                 <div
@@ -356,12 +400,17 @@ const Proctor = () => {
                     </button>
 
                     <button
-                      onClick={() => startLiveFeed(sid)}
-                      className="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-2"
+                      onClick={() => toggleLiveFeed(sid)}
+                      className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 ${
+                        isLive
+                          ? "bg-slate-900 hover:bg-slate-800 text-white"
+                          : "bg-indigo-600 hover:bg-indigo-700 text-white"
+                      }`}
                     >
                       <Video className="h-4 w-4" />
-                      Monitor Live
+                      {isLive ? "Stop Monitoring" : "Monitor Live"}
                     </button>
+
 
                     <button
                       onClick={() => clearStudentLogs(sid)}
