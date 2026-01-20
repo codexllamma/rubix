@@ -22,13 +22,32 @@ const Proctor = () => {
   const socketRef = useRef(null);
   const peersRef = useRef({}); // { student_id: Peer }
 
-  // Env Variable
-  const WS_BASE = import.meta.env.VITE_WS_HOST || "ws://127.0.0.1:8000";
+  const WS_BASE = import.meta.env.VITE_WS_HOST;
 
-  // --- WebRTC Logic ---
+  // ✅ Debug counters
+  const debugRef = useRef({
+    totalMessages: 0,
+    signalMessages: 0,
+    aiMessages: 0,
+    unknownMessages: 0,
+    parseErrors: 0,
+  });
+
   const startLiveFeed = (studentId) => {
-    if (!studentId) return;
-    if (peersRef.current[studentId]) return;
+    if (!studentId) {
+      console.warn("❌ startLiveFeed called with empty studentId");
+      return;
+    }
+
+    if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
+      console.warn("❌ Proctor WS not open yet, cannot request live feed");
+      return;
+    }
+
+    if (peersRef.current[studentId]) {
+      console.log("⚠️ Already streaming:", studentId);
+      return;
+    }
 
     console.log(`📡 Initiating WebRTC call to ${studentId}`);
 
@@ -39,6 +58,8 @@ const Proctor = () => {
     });
 
     peer.on("signal", (signal) => {
+      console.log(`📤 Sending SIGNAL to backend -> studentId=${studentId}`);
+
       if (socketRef.current?.readyState === WebSocket.OPEN) {
         socketRef.current.send(JSON.stringify({ type: "signal", target_id: studentId, signal }));
       }
@@ -57,32 +78,74 @@ const Proctor = () => {
       delete peersRef.current[studentId];
     });
 
+    peer.on("error", (err) => console.error("❌ Peer error:", err));
+
     peersRef.current[studentId] = peer;
   };
 
   useEffect(() => {
     let isMounted = true;
-    const socket = new WebSocket(`${WS_BASE}/ws/proctor`);
+
+    if (!WS_BASE) {
+      console.error("❌ Missing VITE_WS_HOST in .env");
+      return;
+    }
+
+    const WS_URL = `${WS_BASE}/ws/proctor`;
+    console.log("🔌 Proctor connecting to:", WS_URL);
+
+    const socket = new WebSocket(WS_URL);
     socketRef.current = socket;
 
     socket.onopen = () => {
-      if (isMounted) setIsConnected(true);
+      if (!isMounted) return;
+      console.log("✅ Proctor Dashboard WS Connected");
+      setIsConnected(true);
+
+      // ✅ Send hello ping to backend (debug)
+      try {
+        socket.send(JSON.stringify({ type: "PROCTOR_HELLO", ts: Date.now() }));
+      } catch {}
     };
 
     socket.onmessage = (event) => {
       if (!isMounted) return;
+
+      debugRef.current.totalMessages += 1;
+
+      // ✅ raw debug (first 200 chars)
+      console.log(
+        `📥 [${debugRef.current.totalMessages}] Proctor WS RAW:`,
+        typeof event.data,
+        String(event.data).slice(0, 200)
+      );
       try {
         const data = JSON.parse(event.data);
 
-        // 1. Signaling
+        // ✅ show parsed debug in console (collapsed object)
+        console.log("📦 Proctor WS JSON:", data);
+
+        // 1) WebRTC signaling response
         if (data.type === "signal") {
+          debugRef.current.signalMessages += 1;
+
           const targetPeer = peersRef.current[data.sender_id];
+
+          console.log(
+            `☎️ SIGNAL received. sender=${senderId} hasPeer=${!!targetPeer} hasSignal=${!!data.signal}`
+          );
           if (targetPeer && data.signal) targetPeer.signal(data.signal);
+            console.log("✅ SIGNAL forwarded into peer.signal()");
+          } else {
+            console.warn("⚠️ SIGNAL ignored (no peer or missing signal payload)");
+
           return;
         }
 
-        // 2. AI Logs
-        if (data.student_id && (data.value || data.risk)) {
+        // 2) AI Logs from backend
+        if (data.student_id && (data.value || data.risk || data.status)) {
+          debugRef.current.aiMessages += 1;
+
           const newLog = {
             ...data,
             id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2),
@@ -90,11 +153,29 @@ const Proctor = () => {
             risk: data.risk || "LOW",
             timestamp: new Date().toLocaleTimeString(),
           };
+
+          console.log(
+            `✅ AI LOG received from backend -> student=${newLog.student_id} risk=${newLog.risk} value=${newLog.value}`
+          );
           setLogs((prev) => [newLog, ...prev].slice(0, 50));
         }
+
+        // 3) Unknown messages
+        debugRef.current.unknownMessages += 1;
+        console.warn("ℹ️ Unknown WS payload (not signal / not AI log):", data);
       } catch (err) {
-        console.error("Parse error:", err);
+        debugRef.current.parseErrors += 1;
+        console.error("❌ Proctor JSON parse error:", err);
       }
+
+      // ✅ print counters every 5 messages
+      if (debugRef.current.totalMessages % 5 === 0) {
+        console.log("📊 Proctor WS Stats:", { ...debugRef.current });
+      }
+    };
+
+    socket.onerror = (e) => {
+      console.error("❌ Proctor WS Error", e);
     };
 
     socket.onclose = () => { if (isMounted) setIsConnected(false); };
@@ -103,6 +184,7 @@ const Proctor = () => {
       isMounted = false;
       try { socket.close(); } catch {}
       Object.values(peersRef.current).forEach((p) => p.destroy());
+
       peersRef.current = {};
       setActiveStreams({});
     };
@@ -172,6 +254,26 @@ const Proctor = () => {
                 {currentStatus.student_id ? `Inspect ${currentStatus.student_id}` : "No Active Subject"}
               </button>
             </div>
+
+            {/* ✅ DEBUG PANEL */}
+            <div className="mt-4 text-[11px] text-slate-500 font-mono bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div>WS Connected: {isConnected ? "YES" : "NO"}</div>
+              <div>Total msgs: {debugRef.current.totalMessages}</div>
+              <div>AI msgs: {debugRef.current.aiMessages}</div>
+              <div>Signal msgs: {debugRef.current.signalMessages}</div>
+              <div>Unknown msgs: {debugRef.current.unknownMessages}</div>
+              <div>Parse errors: {debugRef.current.parseErrors}</div>
+            </div>
+
+            {/* ✅ DEBUG PANEL */}
+            <div className="mt-4 text-[11px] text-slate-500 font-mono bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div>WS Connected: {isConnected ? "YES" : "NO"}</div>
+              <div>Total msgs: {debugRef.current.totalMessages}</div>
+              <div>AI msgs: {debugRef.current.aiMessages}</div>
+              <div>Signal msgs: {debugRef.current.signalMessages}</div>
+              <div>Unknown msgs: {debugRef.current.unknownMessages}</div>
+              <div>Parse errors: {debugRef.current.parseErrors}</div>
+            </div>
           </div>
 
           {/* 2. Live Feeds Container */}
@@ -193,32 +295,22 @@ const Proctor = () => {
                 </div>
               )}
 
-              <AnimatePresence>
-                {Object.entries(activeStreams).map(([id, stream]) => (
-                  <motion.div
-                    key={id}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    className="relative group rounded-xl overflow-hidden border border-slate-700 bg-black shadow-lg"
-                  >
-                    <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-                      <span className="bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" /> LIVE
-                      </span>
-                      <span className="bg-black/60 backdrop-blur-md text-white text-[10px] font-bold px-2 py-0.5 rounded border border-white/10">
-                        {id}
-                      </span>
-                    </div>
-                    <video
-                      autoPlay
-                      playsInline
-                      ref={(el) => { if (el) el.srcObject = stream; }}
-                      className="w-full h-auto bg-black object-cover aspect-video"
-                    />
-                  </motion.div>
-                ))}
-              </AnimatePresence>
+              {Object.entries(activeStreams).map(([id, stream]) => (
+                <div key={id} className="relative rounded-2xl overflow-hidden border-2 border-indigo-500/30">
+                  <div className="absolute top-2 left-2 bg-indigo-600 text-[8px] text-white px-2 py-0.5 rounded z-10 font-bold">
+                    LIVE: {id}
+                  </div>
+
+                  <video
+                    autoPlay
+                    playsInline
+                    ref={(el) => {
+                      if (el) el.srcObject = stream;
+                    }}
+                    className="w-full h-auto bg-black"
+                  />
+                </div>
+              ))}
             </div>
           </div>
         </motion.section>

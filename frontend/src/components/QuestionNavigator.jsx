@@ -46,7 +46,7 @@ const QuestionNavigator = ({
               key={num}
               onClick={() => onQuestionSelect(num)}
               className={cn(
-                "w-10 h-10 rounded-lg text-sm font-medium transition-all",
+                "w-10 h-10 rounded-lg text-base font-medium transition-all",
                 getButtonClass(num)
               )}
             > 

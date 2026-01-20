@@ -24,6 +24,7 @@ function App() {
         <Route path="/testingRules" element={<TestingRules />} />
         
         {/* Step 3: Student (Monitoring Lobby) */}
+        {/* Note: In TestingRules.jsx, we navigate to "/exam" which loads Student */}
         <Route path="/student" element={<Student />} /> 
         
         {/* Step 4: The Actual Exam Paper (Questions) */}

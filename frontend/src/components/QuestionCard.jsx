@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const QuestionCard = ({ question, selectedAnswer, onAnswerSelect }) => {
   return (
-    <div className="bg-card rounded-xl p-6 shadow-sm">
+    <div className="bg-card rounded-xl p-6 shadow-sm max-w-8xl">
       <div className="flex items-center gap-3 mb-4">
         <Badge
           variant="secondary"
@@ -53,7 +53,7 @@ const QuestionCard = ({ question, selectedAnswer, onAnswerSelect }) => {
             />
 
             <Label htmlFor={option.id} className="flex-1 cursor-pointer">
-              <span className="font-medium text-foreground block">
+              <span className="font-medium text-base text-foreground block">
                 {option.text}
               </span>
 
