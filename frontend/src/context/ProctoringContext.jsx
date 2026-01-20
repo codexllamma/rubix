@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useMemo, useRef, useState } from "react";
-import Peer from "simple-peer";
+import Peer from "simple-peer/simplepeer.min.js";
 
 const ProctoringContext = createContext(null);
 
@@ -93,65 +93,66 @@ export const ProctoringProvider = ({ children }) => {
     }
     
     if (data.type === "signal") {
-      console.log("☎️ Signal received from Proctor");
+  console.log("☎️ Signal received from Proctor");
 
-      if (!peerRef.current) {
-        if (!mediaStreamRef.current) {
-          console.warn("⚠️ No media stream yet. Start camera before WebRTC.");
-          return;
-        }
+  if (!mediaStreamRef.current) {
+    console.warn("⚠️ No media stream yet. Start camera before WebRTC.");
+    return;
+  }
 
-        console.log("✅ Creating Student Peer (non-initiator)");
+  if (!peerRef.current) {
+    console.log("✅ Creating Student Peer (non-initiator)");
 
-        const peer = new Peer({
-          initiator: false,
-          trickle: false,
-          stream: mediaStreamRef.current,
-          config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] },
-        });
+    const peer = new Peer({
+      initiator: false,
+      trickle: false,
+      stream: mediaStreamRef.current,
+      config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] },
+    });
 
-        peer.on("signal", (signal) => {
-          console.log("📤 Student sending signal back to proctor");
-          safeSendJSON({
-            type: "signal",
-            target_id: "proctor",
-            signal,
-          });
-        });
+    // ✅ ONLY ONE signal handler (student → proctor)
+    peer.on("signal", (signal) => {
+      console.log("📤 Student sending signal back to proctor");
+      safeSendJSON({
+        type: "signal",
+        target_id: "proctor",
+        signal,
+      });
+    });
 
-        peer.on("signal", (signal) => {
-          console.log("📤 Proctor generated signal for", studentId);
+    peer.on("connect", () => {
+      console.log("🟢 Student WebRTC CONNECTED");
+    });
 
-          if (socketRef.current?.readyState === WebSocket.OPEN) {
-            socketRef.current.send(
-              JSON.stringify({
-                type: "signal",
-                target_id: studentId,
-                signal,
-              })
-            );
-          }
-        });
+    peer.on("close", () => {
+      console.log("🧹 Student WebRTC CLOSED");
+      peerRef.current = null;
+    });
 
+    peer.on("error", (err) => {
+      console.error("❌ Student WebRTC ERROR:", err);
+      peerRef.current = null;
+    });
 
-        peer.on("close", () => {
-          console.log("🧹 Student WebRTC CLOSED");
-          peerRef.current = null;
-        });
+    peerRef.current = peer;
+  }
 
-        peer.on("error", (err) => {
-          console.error("❌ Student WebRTC ERROR:", err);
-          peerRef.current = null;
-        });
+  console.log("✅ Incoming signal type:", data.signal?.type);
 
-        peerRef.current = peer;
-      }
-      console.log("✅ Incoming signal type:", data.signal?.type);
-      console.log("✅ Stream tracks:", mediaStreamRef.current?.getTracks()?.map(t => `${t.kind}:${t.readyState}`));
-      console.log("✅ Calling peer.signal now...");
-
-      peerRef.current.signal(data.signal);
+  let incomingSignal = data.signal;
+  if (typeof incomingSignal === "string") {
+    try {
+      incomingSignal = JSON.parse(incomingSignal);
+    } catch (e) {
+      console.error("❌ Invalid incoming signal JSON:", e);
+      return;
     }
+  }
+
+  console.log("✅ Applying signal:", incomingSignal?.type);
+  peerRef.current.signal(incomingSignal);
+}
+
   } catch {
     // ignore
   }
