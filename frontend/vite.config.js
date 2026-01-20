@@ -9,4 +9,18 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+  define: {
+    // This provides the global object to dependencies
+    global: 'window',
+  },
+  server: {
+    proxy: {
+      '/ws': {
+        target: 'ws://localhost:8000',
+        ws: true,
+      },
+    },
+    // Allow the zrok host to talk to your local dev server
+    allowedHosts: ['.zrok.io'] 
+  },
 });

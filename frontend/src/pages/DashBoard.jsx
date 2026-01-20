@@ -14,6 +14,9 @@ import { Link, useLocation } from "react-router-dom";
 import examCover from "@/assets/exam-cover.jpg";
 import { ShinyButton } from "@/components/ui/shiny-button";
 import { TypingAnimation } from "@/components/ui/typing-animation";
+import { BackgroundBeams } from "@/components/ui/background-beams";
+import { Button } from "@/components/ui/button";
+import { ArrowRight } from "lucide-react";
 import { motion } from "framer-motion"; // Import motion
 
 // --- Enhanced Stat Card ---
@@ -22,9 +25,10 @@ function StatCard({ icon: Icon, label, value, variant = "default" }) {
     default: "text-blue-600 bg-blue-50 border-blue-100",
     success: "text-emerald-600 bg-emerald-50 border-emerald-100",
     warning: "text-amber-600 bg-amber-50 border-amber-100",
-  };
+  }
 
   return (
+    
     <motion.div 
       whileHover={{ y: -5 }}
       className="flex items-center gap-5 rounded-2xl bg-white/60 backdrop-blur-md p-6 border border-white/40 shadow-sm hover:shadow-md transition-all"
@@ -37,6 +41,9 @@ function StatCard({ icon: Icon, label, value, variant = "default" }) {
         <p className="text-3xl font-bold text-slate-800 tracking-tight">{value}</p>
       </div>
     </motion.div>
+    
+    
+    
   );
 }
 

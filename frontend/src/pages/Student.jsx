@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import Navbar from '../components/Navbar';
+import React, { useEffect, useRef, useState } from "react";
+import Navbar from "../components/Navbar";
+import Peer from "simple-peer";
 import { useLocation, useNavigate } from 'react-router-dom'; // 1. Import useNavigate
 import { motion } from "framer-motion";
 import { AlertCircle, Eye, MonitorX, Users, ClipboardX, ArrowRight, FileText } from 'lucide-react';
@@ -23,6 +24,8 @@ const Student = () => {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const socketRef = useRef(null);
+  const peerRef = useRef(null);
+
   const [status, setStatus] = useState("Connecting...");
   const [isConnected, setIsConnected] = useState(false);
   
@@ -34,44 +37,139 @@ const Student = () => {
     navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } })
       .then(stream => {
         if (videoRef.current) videoRef.current.srcObject = stream;
+        // --- AUDIO MONITORING LOGIC ---
+  const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioContext.createMediaStreamSource(stream);
+  const processor = audioContext.createScriptProcessor(2048, 1, 1);
+
+  source.connect(processor);
+  processor.connect(audioContext.destination);
+
+  processor.onaudioprocess = (e) => {
+    // Check if the socket is open before sending
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      const inputData = e.inputBuffer.getChannelData(0);
+      let sum = 0;
+      
+      // Calculate Root Mean Square (RMS) volume
+      for (let i = 0; i < inputData.length; i++) {
+        sum += inputData[i] * inputData[i];
+      }
+      const volume = Math.sqrt(sum / inputData.length);
+
+      // Send volume as JSON text to match main.py logic
+      socketRef.current.send(JSON.stringify({ "audio_level": volume }));
+    }
+  };
       })
       .catch(err => {
         setStatus("Camera Error");
       });
 
-    const socket = new WebSocket("ws://127.0.0.1:8000/ws/STUDENT_01");
+    // 2) WebSocket (cloudflared)
+    const WS_BASE = import.meta.env.VITE_WS_HOST;
+    const socket = new WebSocket(`${WS_BASE}/ws/${studentId}`);
+    
     socketRef.current = socket;
 
     socket.onopen = () => {
-      setStatus("Connected");
+      console.log("✅ WS Connected");
+      setStatus("Monitoring Active");
       setIsConnected(true);
+
+      // Start sending frames only after connection is open
+      intervalId = setInterval(async () => {
+        try {
+          if (socketRef.current?.readyState !== WebSocket.OPEN) return;
+          if (!videoRef.current || !canvasRef.current) return;
+
+          const canvas = canvasRef.current;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(videoRef.current, 0, 0, 640, 480);
+
+          canvas.toBlob(async (blob) => {
+            try {
+              if (!blob) return;
+              if (socketRef.current?.readyState !== WebSocket.OPEN) return;
+
+              // ✅ Convert Blob -> ArrayBuffer (FastAPI receives true bytes)
+              const buffer = await blob.arrayBuffer();
+              socketRef.current.send(buffer);
+            } catch (e) {
+              console.error("Frame send error:", e);
+            }
+          }, "image/jpeg", 0.4);
+        } catch (e) {
+          console.error("Interval error:", e);
+        }
+      }, 200);
     };
 
-    socket.onclose = () => {
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+
+        // WebRTC signaling
+        if (data.type === "signal") {
+          console.log("☎️ Incoming live-feed request from Proctor");
+
+          const peer = new Peer({
+            initiator: false,
+            trickle: false,
+            stream: videoRef.current?.srcObject,
+            config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] },
+          });
+
+          peer.on("signal", (signal) => {
+            socketRef.current?.send(
+              JSON.stringify({
+                type: "signal",
+                target_id: "proctor",
+                signal,
+              })
+            );
+          });
+
+          peer.on("error", (err) => console.error("P2P Error:", err));
+
+          peer.signal(data.signal);
+          peerRef.current = peer;
+        }
+      } catch (err) {
+        // ignore non-json
+      }
+    };
+
+    socket.onerror = (e) => {
+      console.log("❌ WS Error", e);
+    };
+
+    socket.onclose = (e) => {
+      console.log("🔴 WS Closed", e.code, e.reason);
       setStatus("Disconnected");
       setIsConnected(false);
+
+      if (intervalId) clearInterval(intervalId);
     };
 
-    const interval = setInterval(() => {
-      if (socketRef.current?.readyState === WebSocket.OPEN && videoRef.current) {
-        const canvas = canvasRef.current;
-        const context = canvas.getContext('2d');
-        context.drawImage(videoRef.current, 0, 0, 640, 480);
-        
-        canvas.toBlob((blob) => {
-          if (blob) socketRef.current.send(blob); 
-        }, 'image/jpeg', 0.4);
-      }
-    }, 200);
-
+    // Cleanup
     return () => {
-      clearInterval(interval);
-      if (socketRef.current) socketRef.current.close();
-      if (videoRef.current?.srcObject) {
-        videoRef.current.srcObject.getTracks().forEach(track => track.stop());
-      }
+      if (intervalId) clearInterval(intervalId);
+
+      try {
+        socketRef.current?.close();
+      } catch {}
+
+      try {
+        peerRef.current?.destroy();
+      } catch {}
+
+      try {
+        const stream = videoRef.current?.srcObject;
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+      } catch {}
     };
-  }, []);
+  }, [studentId]);
 
   // 3. Handle Navigation
   const handleProceed = () => {
@@ -129,7 +227,7 @@ const Student = () => {
               autoPlay 
               playsInline 
               muted
-              className="w-full h-full object-cover scale-x-[-1]" 
+              className="w-full h-full object-cover scale-x-[-1]"
             />
             <canvas ref={canvasRef} width="640" height="480" className="hidden" />
           </div>
