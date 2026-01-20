@@ -18,23 +18,23 @@ const Proctor = () => {
   const [isConnected, setIsConnected] = useState(false);
 
   // ✅ logs grouped per student
-  const [logsByStudent, setLogsByStudent] = useState({}); // { [studentId]: log[] }
+  const [logsByStudent, setLogsByStudent] = useState({}); 
 
   // ✅ quick student summary for cards
-  const [students, setStudents] = useState({}); // { [studentId]: { lastRisk, lastValue, lastSeen, count } }
+  const [students, setStudents] = useState({}); 
 
   // ✅ which student's logs to show
   const [selectedStudentId, setSelectedStudentId] = useState(null);
 
   // ✅ P2P streams per student
-  const [activeStreams, setActiveStreams] = useState({}); // { [studentId]: MediaStream }
+  const [activeStreams, setActiveStreams] = useState({}); 
 
   const socketRef = useRef(null);
-  const peersRef = useRef({}); // { [studentId]: Peer }
+  const peersRef = useRef({}); 
 
   const WS_BASE = import.meta.env.VITE_WS_HOST;
   const lastLogRef = useRef({});
-  // ✅ Debug counters
+  
   const debugRef = useRef({
     totalMessages: 0,
     signalMessages: 0,
@@ -42,11 +42,14 @@ const Proctor = () => {
     unknownMessages: 0,
     parseErrors: 0,
   });
+
+  // ✅ UPDATED DEDUCTION VALUES (Higher penalties to make the bar move visible)
   const DEDUCTIONS = {
-  "phone detect": 0.15,
-  "multiple people": 0.07,
-  "gaze off": 0.025,
-  "talking": 0.06
+    "phone": 0.20,      // 20% drop
+    "multiple": 0.15,   // 15% drop
+    "missing": 0.20,    // 20% drop (New)
+    "gaze": 0.05,       // 5% drop
+    "talking": 0.10,    // 10% drop
   };
 
   const startLiveFeed = (studentId) => {
@@ -116,7 +119,6 @@ const Proctor = () => {
       return copy;
     });
 
-    // if currently selected student is cleared
     if (selectedStudentId === studentId) {
       setSelectedStudentId(null);
     }
@@ -170,20 +172,22 @@ const Proctor = () => {
         if (data.student_id && (data.value || data.risk || data.status)) {
           const studentId = data.student_id;
           const currentValue = data.value || data.status || "Unknown";
-          if (lastLogRef.current[studentId] === currentValue) {
-            return; 
           
+          if (lastLogRef.current[studentId] === currentValue) {
+            return;
           }
+          
           // Update the ref to the new value
           lastLogRef.current[studentId] = currentValue;
           debugRef.current.aiMessages += 1;
+          
           const newLog = {
             ...data,
             id: crypto.randomUUID
               ? crypto.randomUUID()
               : Math.random().toString(36).slice(2),
             value: data.value || data.status || "Unknown",
-            risk: data.risk || "LOW",
+            risk: data.risk || "LOW", 
             timestamp: new Date().toLocaleTimeString(),
           };
 
@@ -203,29 +207,34 @@ const Proctor = () => {
             const logLower = currentValue.toLowerCase();
             let deduction = 0;
 
-            // Logic to determine deduction based on keywords
-            if (logLower.includes("phone")) deduction = DEDUCTIONS["phone detect"];
-            else if (logLower.includes("multiple")) deduction = DEDUCTIONS["multiple people"];
-            else if (logLower.includes("gaze")) deduction = DEDUCTIONS["gaze off"];
-            else if (logLower.includes("talking")) deduction = DEDUCTIONS["talking"];
+            // ✅ FIXED LOGIC: Included 'missing', 'face', 'no face'
+            if (logLower.includes("phone")) deduction = DEDUCTIONS["phone"];
+            else if (logLower.includes("multiple")) deduction = DEDUCTIONS["multiple"];
+            else if (logLower.includes("gaze")) deduction = DEDUCTIONS["gaze"];
+            else if (logLower.includes("talking") || logLower.includes("voice")) deduction = DEDUCTIONS["talking"];
+            else if (logLower.includes("missing") || logLower.includes("no face") || logLower.includes("unknown")) deduction = DEDUCTIONS["missing"];
 
-            // Calculate new score (clamped at 0)
-            const newScore = Math.max(0, (old.score ?? 1) - deduction);
+            // Calculate new score (clamped between 0 and 1)
+            const rawScore = (old.score ?? 1) - deduction;
+            const newScore = Math.max(0, Math.min(1, rawScore));
+
+            // Determine Risk Level based on new ranges
+            let riskLevel = "LOW";
+            if (newScore < 0.5) riskLevel = "HIGH";
+            else if (newScore < 0.75) riskLevel = "MEDIUM";
 
             return {
               ...prev,
               [studentId]: {
-                lastRisk: newLog.risk,
+                lastRisk: riskLevel,
                 lastValue: newLog.value,
                 lastSeen: newLog.timestamp,
                 count: (old.count || 0) + 1,
-                // ✅ This was missing: updating the score in state
-                score: Number(newScore.toFixed(3)), 
+                score: Number(newScore.toFixed(3)),
               },
             };
           });
 
-          // ✅ auto-select first student when first data comes
           if (!selectedStudentId) {
             setSelectedStudentId(studentId);
           }
@@ -267,11 +276,13 @@ const Proctor = () => {
   const studentList = useMemo(() => {
     const ids = Object.keys(students);
 
-    // sort: HIGH risk first, then most recent
+    // sort: HIGH risk first, then MEDIUM, then LOW, then most recent count
     return ids.sort((a, b) => {
-      const ra = students[a]?.lastRisk === "HIGH" ? 1 : 0;
-      const rb = students[b]?.lastRisk === "HIGH" ? 1 : 0;
-      if (ra !== rb) return rb - ra;
+      const riskOrder = { "HIGH": 3, "MEDIUM": 2, "LOW": 1 };
+      const riskA = riskOrder[students[a]?.lastRisk] || 0;
+      const riskB = riskOrder[students[b]?.lastRisk] || 0;
+      
+      if (riskA !== riskB) return riskB - riskA;
       return (students[b]?.count || 0) - (students[a]?.count || 0);
     });
   }, [students]);
@@ -332,12 +343,35 @@ const Proctor = () => {
             {studentList.map((sid) => {
               const s = students[sid];
               const isSelected = sid === selectedStudentId;
-              const high = s?.lastRisk === "HIGH";
               const currentScore = s?.score ?? 1;
               const scorePercent = Math.round(currentScore * 100);
               
-              // Dynamic color based on score
-              const scoreColor = currentScore < 0.6 ? "text-rose-600" : currentScore < 0.85 ? "text-amber-600" : "text-emerald-600";
+              // 🎨 Determine Colors and Labels based on Trust % Ranges
+              let riskLabel = "LOW RISK";
+              let riskBg = "bg-emerald-50";
+              let riskText = "text-emerald-700";
+              let riskBorder = "border-emerald-200";
+              let barColor = "bg-emerald-500";
+              let scoreTextColor = "text-emerald-600";
+
+              if (scorePercent < 50) {
+                // High Risk (0-49)
+                riskLabel = "HIGH RISK";
+                riskBg = "bg-rose-50";
+                riskText = "text-rose-700";
+                riskBorder = "border-rose-200";
+                barColor = "bg-rose-500";
+                scoreTextColor = "text-rose-600";
+              } else if (scorePercent < 75) {
+                // Medium Risk (50-74)
+                riskLabel = "MEDIUM RISK";
+                riskBg = "bg-amber-50";
+                riskText = "text-amber-700";
+                riskBorder = "border-amber-200";
+                barColor = "bg-amber-500";
+                scoreTextColor = "text-amber-600";
+              }
+
               return (
                 <div
                   key={sid}
@@ -354,15 +388,15 @@ const Proctor = () => {
                         <p className="font-black text-slate-800 text-sm">{sid}</p>
                       </div>
 
-                      {/* New Trust Score UI */}
+                      {/* Updated Trust Score UI */}
                       <div className="mt-2 flex items-center gap-2">
                         <div className="h-2 w-16 bg-slate-200 rounded-full overflow-hidden">
-                            <div 
-                              className={`h-full transition-all duration-500 ${currentScore < 0.6 ? 'bg-rose-500' : 'bg-emerald-500'}`} 
-                              style={{ width: `${scorePercent}%` }}
-                            />
+                          <div 
+                            className={`h-full transition-all duration-500 ${barColor}`} 
+                            style={{ width: `${scorePercent}%` }}
+                          />
                         </div>
-                        <span className={`text-xs font-black ${scoreColor}`}>
+                        <span className={`text-xs font-black ${scoreTextColor}`}>
                           {scorePercent}% Trust
                         </span>
                       </div>
@@ -373,20 +407,16 @@ const Proctor = () => {
 
                       <p className="text-xs text-slate-500 mt-1">
                         Last Status:{" "}
-                        <span className={`font-bold ${high ? "text-rose-600" : "text-slate-700"}`}>
+                        <span className="font-bold text-slate-700">
                           {s?.lastValue || "—"}
                         </span>
                       </p>
                     </div>
 
                     <div
-                      className={`text-[10px] font-black px-2 py-1 rounded-full border ${
-                        high
-                          ? "bg-rose-50 text-rose-700 border-rose-200"
-                          : "bg-slate-50 text-slate-600 border-slate-200"
-                      }`}
+                      className={`text-[10px] font-black px-2 py-1 rounded-full border ${riskBg} ${riskText} ${riskBorder}`}
                     >
-                      {high ? "HIGH RISK" : "LOW RISK"}
+                      {riskLabel}
                     </div>
                   </div>
 
@@ -484,7 +514,14 @@ const Proctor = () => {
 };
 
 const LogItem = ({ log }) => {
-  const isHighRisk = log.risk === "HIGH";
+  // ✅ FIXED LOGIC: Added 'missing', 'face', 'gaze' to high risk red list
+  const val = log.value.toLowerCase();
+  const isHighRisk = val.includes("phone") || 
+                     val.includes("multiple") || 
+                     val.includes("talking") ||
+                     val.includes("missing") ||
+                     val.includes("no face") ||
+                     val.includes("gaze");
 
   return (
     <motion.div
@@ -512,7 +549,7 @@ const LogItem = ({ log }) => {
               isHighRisk ? "text-rose-600" : "text-slate-500"
             }`}
           >
-            {isHighRisk ? "Violation Detected" : "Status Update"}
+            {isHighRisk ? "Violation Detected" : "Activity Log"}
           </span>
         </div>
 
@@ -530,7 +567,7 @@ const LogItem = ({ log }) => {
           </span>
           {isHighRisk && (
             <span className="bg-rose-100 text-rose-600 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200">
-              HIGH RISK
+              FLAGGED
             </span>
           )}
         </div>
