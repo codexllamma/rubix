@@ -91,7 +91,7 @@ export const ProctoringProvider = ({ children }) => {
 
       return;
     }
-
+    
     if (data.type === "signal") {
       console.log("☎️ Signal received from Proctor");
 
@@ -119,9 +119,20 @@ export const ProctoringProvider = ({ children }) => {
           });
         });
 
-        peer.on("connect", () => {
-          console.log("✅ Student WebRTC CONNECTED");
+        peer.on("signal", (signal) => {
+          console.log("📤 Proctor generated signal for", studentId);
+
+          if (socketRef.current?.readyState === WebSocket.OPEN) {
+            socketRef.current.send(
+              JSON.stringify({
+                type: "signal",
+                target_id: studentId,
+                signal,
+              })
+            );
+          }
         });
+
 
         peer.on("close", () => {
           console.log("🧹 Student WebRTC CLOSED");

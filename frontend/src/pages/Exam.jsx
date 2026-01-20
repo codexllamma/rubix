@@ -7,7 +7,7 @@ import QuestionProgress from "@/components/QuestionProgress.jsx";
 import QuestionCard from "@/components/QuestionCard.jsx";
 import QuestionNavigator from "@/components/QuestionNavigator.jsx";
 import ExamNavigation from "@/components/ExamNavigation.jsx";
-import { AnimatePresence,motion } from "framer-motion";
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +21,7 @@ import {
 
 import { useProctoring } from "../context/ProctoringContext";
 
-const MAX_STRIKES = 3;
+const MAX_STRIKES = 100;
 
 const Exam = () => {
   const location = useLocation();

@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-// https://vite.dev/config/
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -9,18 +9,21 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+
   define: {
-    // This provides the global object to dependencies
-    global: 'window',
+    global: "window",
+    "process.env": {}, // ✅ fixes simple-peer deps expecting process.env
   },
+
   server: {
-    proxy: {
-      '/ws': {
-        target: 'ws://localhost:8000',
-        ws: true,
-      },
-    },
-    // Allow the zrok host to talk to your local dev server
-    allowedHosts: ['.zrok.io'] 
+    // ✅ IMPORTANT:
+    // remove ws proxy if you’re using Cloudflare/zrok URL in VITE_WS_HOST
+    // proxying /ws -> localhost will break cross-device
+    proxy: {},
+
+    allowedHosts: [
+      ".zrok.io",
+      ".trycloudflare.com", // ✅ add this too (since you mentioned Cloudflare)
+    ],
   },
 });
