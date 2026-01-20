@@ -9,7 +9,9 @@ import {
   AlertCircle,
   Calendar,
   MoreVertical,
-  Filter
+  Filter,
+  Search,
+  Download
 } from "lucide-react";
 
 // --- Animation Variants ---
@@ -28,62 +30,80 @@ const itemVariants = {
 
 // --- History Item Component ---
 const HistoryItem = ({ title, code, date, time, duration, status }) => {
-  const getStatusStyle = (s) => {
+  const getStatusConfig = (s) => {
     switch (s) {
-      case "Verified": return "bg-emerald-100 text-emerald-700 border-emerald-200";
-      case "Pending": return "bg-amber-100 text-amber-700 border-amber-200";
-      case "Flagged": return "bg-rose-100 text-rose-700 border-rose-200";
-      case "Missed": return "bg-slate-100 text-slate-500 border-slate-200";
-      default: return "bg-slate-100 text-slate-700";
+      case "Verified": return { 
+        style: "bg-emerald-50 text-emerald-700 border-emerald-100", 
+        icon: <CheckCircle2 className="h-4 w-4" />,
+        dot: "bg-emerald-500"
+      };
+      case "Pending": return { 
+        style: "bg-amber-50 text-amber-700 border-amber-100", 
+        icon: <Clock className="h-4 w-4" />,
+        dot: "bg-amber-500"
+      };
+      case "Flagged": return { 
+        style: "bg-rose-50 text-rose-700 border-rose-100", 
+        icon: <AlertCircle className="h-4 w-4" />,
+        dot: "bg-rose-500"
+      };
+      case "Missed": return { 
+        style: "bg-slate-50 text-slate-500 border-slate-200", 
+        icon: <XCircle className="h-4 w-4" />,
+        dot: "bg-slate-300"
+      };
+      default: return { style: "", icon: null, dot: "bg-slate-300" };
     }
   };
 
-  const getStatusIcon = (s) => {
-    switch (s) {
-      case "Verified": return <CheckCircle2 className="h-3 w-3" />;
-      case "Flagged": return <AlertCircle className="h-3 w-3" />;
-      case "Missed": return <XCircle className="h-3 w-3" />;
-      default: return <Clock className="h-3 w-3" />;
-    }
-  };
+  const config = getStatusConfig(status);
 
   return (
     <motion.div 
       variants={itemVariants}
-      className="relative pl-8 pb-8 group last:pb-0"
+      className="relative pl-10 pb-8 group last:pb-0"
     >
       {/* Timeline Line */}
-      <div className="absolute left-[11px] top-6 bottom-0 w-0.5 bg-slate-200 group-last:hidden" />
+      <div className="absolute left-[13px] top-8 bottom-0 w-0.5 bg-slate-200 group-last:hidden" />
       
       {/* Timeline Dot */}
-      <div className={`absolute left-0 top-1.5 h-6 w-6 rounded-full border-4 border-[#F3F4F6] ${
-        status === "Verified" ? "bg-emerald-500" : 
-        status === "Flagged" ? "bg-rose-500" : 
-        status === "Pending" ? "bg-amber-500" : "bg-slate-300"
-      }`} />
+      <div className={`absolute left-0 top-3 h-7 w-7 rounded-full border-4 border-[#F3F4F6] shadow-sm z-10 ${config.dot}`} />
 
-      <div className="bg-white/60 backdrop-blur-md border border-white/60 p-5 rounded-2xl shadow-sm hover:shadow-md transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h4 className="font-bold text-slate-800 text-lg">{title}</h4>
-            <span className="text-xs font-bold text-slate-400 bg-white border border-slate-200 px-2 py-0.5 rounded-md">
-              {code}
-            </span>
+      <div className="bg-white/70 backdrop-blur-md border border-white/60 p-6 rounded-[2rem] shadow-sm hover:shadow-md transition-all group-hover:-translate-y-1">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          
+          {/* Main Info */}
+          <div className="flex-1">
+            <div className="flex items-center gap-3 mb-2">
+              <h4 className="font-bold text-slate-800 text-xl">{title}</h4>
+              <span className="text-xs font-bold text-slate-500 bg-white border border-slate-200 px-2.5 py-1 rounded-lg shadow-sm">
+                {code}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-6 text-sm text-slate-500 font-medium">
+               <span className="flex items-center gap-2 bg-slate-50 px-3 py-1 rounded-lg"><Calendar className="h-4 w-4 text-blue-500" /> {date}</span>
+               <span className="flex items-center gap-2 bg-slate-50 px-3 py-1 rounded-lg"><Clock className="h-4 w-4 text-amber-500" /> {time}</span>
+               <span className="flex items-center gap-2 bg-slate-50 px-3 py-1 rounded-lg"><History className="h-4 w-4 text-purple-500" /> {duration}</span>
+            </div>
           </div>
-          <div className="flex items-center gap-4 text-sm text-slate-500 font-medium">
-             <span className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" /> {date}</span>
-             <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {time} • {duration}</span>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-4">
-          <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wide ${getStatusStyle(status)}`}>
-            {getStatusIcon(status)}
-            {status}
+          {/* Status & Actions */}
+          <div className="flex items-center gap-4 self-start lg:self-center">
+            <div className={`flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-bold uppercase tracking-wide shadow-sm ${config.style}`}>
+              {config.icon}
+              {status}
+            </div>
+            
+            <div className="flex gap-2">
+               <button className="h-10 w-10 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-blue-600 transition-colors shadow-sm">
+                 <Download className="h-5 w-5" />
+               </button>
+               <button className="h-10 w-10 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-600 transition-colors shadow-sm">
+                 <MoreVertical className="h-5 w-5" />
+               </button>
+            </div>
           </div>
-          <button className="h-8 w-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-400 transition-colors">
-            <MoreVertical className="h-4 w-4" />
-          </button>
+
         </div>
       </div>
     </motion.div>
@@ -104,44 +124,62 @@ export default function ExamHistory() {
     <div className="flex h-screen bg-[#F3F4F6] overflow-hidden font-sans">
       {/* Background Blobs */}
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-[-10%] left-[-5%] w-[500px] h-[500px] bg-purple-200/40 rounded-full blur-[100px]" />
-        <div className="absolute bottom-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200/40 rounded-full blur-[100px]" />
+        <div className="absolute top-[-10%] left-[-5%] w-[800px] h-[800px] bg-purple-200/40 rounded-full blur-[120px]" />
+        <div className="absolute bottom-[-10%] right-[-5%] w-[600px] h-[600px] bg-indigo-200/40 rounded-full blur-[120px]" />
       </div>
 
       <DashboardSidebar />
 
       <main className="flex-1 overflow-y-auto relative z-10">
-        <motion.div
-          className="p-8 lg:p-12 max-w-5xl mx-auto pb-24"
-          variants={containerVariants}
-          initial="hidden"
-          animate="show"
-        >
+        {/* Full Width Container */}
+        <div className="w-full max-w-[1800px] mx-auto p-6 lg:p-10 pb-24">
+          
           {/* Header */}
-          <motion.div variants={itemVariants} className="flex items-center justify-between mb-10">
+          <motion.div 
+            variants={itemVariants} 
+            initial="hidden"
+            animate="show"
+            className="flex flex-col md:flex-row md:items-center justify-between mb-12 gap-6"
+          >
             <div>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">Exam History</h1>
-              <p className="text-slate-500 font-medium">Log of all your attempted and scheduled sessions.</p>
+              <h1 className="text-4xl font-extrabold text-slate-900 tracking-tight mb-2">Exam History</h1>
+              <p className="text-slate-500 font-medium text-lg">Detailed log of all your attempted and scheduled sessions.</p>
             </div>
-            <button className="flex items-center gap-2 px-4 py-2 bg-white text-slate-600 font-bold text-sm rounded-xl shadow-sm border border-slate-200 hover:bg-slate-50 transition-colors">
-              <Filter className="h-4 w-4" /> Filter Log
-            </button>
+            
+            <div className="flex gap-3 w-full md:w-auto">
+               <div className="relative group flex-1 md:w-64">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+                  <input 
+                    type="text" 
+                    placeholder="Search logs..." 
+                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white/50 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all shadow-sm text-sm font-medium"
+                  />
+               </div>
+               <button className="flex items-center gap-2 px-6 py-3 bg-white text-slate-600 font-bold text-sm rounded-xl shadow-sm border border-slate-200 hover:bg-slate-50 transition-colors">
+                 <Filter className="h-4 w-4" /> Filter
+               </button>
+            </div>
           </motion.div>
 
           {/* Timeline Container */}
-          <div className="space-y-2">
+          <motion.div 
+            variants={containerVariants}
+            initial="hidden"
+            animate="show"
+            className="space-y-2 pl-4"
+          >
             {historyData.map((item, index) => (
               <HistoryItem key={index} {...item} />
             ))}
-          </div>
+          </motion.div>
 
-          <motion.div variants={itemVariants} className="mt-8 text-center">
-            <button className="text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline">
+          <motion.div variants={itemVariants} className="mt-12 text-center">
+            <button className="text-sm font-bold text-blue-600 hover:text-blue-700 hover:bg-blue-50 px-6 py-3 rounded-xl transition-all">
               View Older Activity
             </button>
           </motion.div>
 
-        </motion.div>
+        </div>
       </main>
     </div>
   );

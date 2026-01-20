@@ -14,7 +14,7 @@ import Exam from './pages/Exam';
 import ProfileSettings from './pages/ProfileSetting'; 
 
 // --- 2. IMPORT THE NEW PAGES ---
-import ExamResults from './pages/ExamResults';
+import ExamResults from './pages/ExamResults_Dashboard';
 import ExamHistory from './pages/ExamHistory';
 
 function App() {
