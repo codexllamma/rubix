@@ -4,6 +4,37 @@ import { Lock, Unlock, ArrowRight } from 'lucide-react';
 import LoginPage from './login'; 
 import FaceTexture from '../assets/istockphoto-1076840934-612x612.jpg';
 
+// --- SCI-FI COLOR GLITCH VARIANT ---
+const colorGlitchVariant = {
+  rest: {
+    textShadow: "0px 0px 0px rgba(0,0,0,0)",
+    filter: "hue-rotate(0deg) contrast(1)",
+    x: 0
+  },
+  hover: {
+    // 1. RGB SPLIT: Create offset shadows in Cyan and Magenta
+    textShadow: [
+      "2px 0px #00ffff, -2px 0px #ff00ff", // Cyan right, Magenta left
+      "-2px 0px #ff0000, 2px 0px #0000ff", // Red left, Blue right
+      "0px 0px 0px rgba(0,0,0,0)",         // Normal
+    ],
+    // 2. COLOR CYCLE: Rapidly shift the gradient hues
+    filter: [
+      "hue-rotate(0deg) contrast(1)",
+      "hue-rotate(90deg) contrast(1.2)",   // Shift blues to purples
+      "hue-rotate(0deg) contrast(1)",
+      "hue-rotate(180deg) contrast(1.2)",  // Shift blues to oranges
+    ],
+    // 3. MICRO-SHAKE: Very subtle x-axis movement for stability loss
+    x: [0, -1, 1, 0],
+    transition: {
+      duration: 0.25,      // Fast cycle for "glitch" feel
+      repeat: Infinity,
+      repeatType: "reverse", // Snaps back and forth
+    },
+  },
+};
+
 const Landingpage = () => {
   const [loadingStep, setLoadingStep] = useState('locked'); 
   const [showLogin, setShowLogin] = useState(false);
@@ -17,17 +48,11 @@ const Landingpage = () => {
   return (
     <div className="min-h-screen w-full bg-slate-200 relative overflow-hidden font-sans text-slate-900 selection:bg-blue-200">
       
-      {/* 2. SHARED BACKGROUND (Always visible) */}
+      {/* 2. SHARED BACKGROUND */}
       <div className="absolute inset-0 w-full h-full pointer-events-none overflow-hidden z-0">
-        
-        {/* Existing Glowing Blobs */}
         <div className="absolute top-[-10%] left-[-10%] w-[800px] h-[800px] bg-blue-400/20 rounded-full blur-[120px] mix-blend-multiply animate-pulse-slow" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[600px] h-[600px] bg-indigo-400/20 rounded-full blur-[100px] mix-blend-multiply animate-pulse-slow delay-1000" />
         
-        {/* --- NEW: FACE TEXTURE OVERLAY --- */}
-        {/* We place this absolute to cover the screen. 
-            'mix-blend-multiply' makes the white parts transparent so only the black lines show. 
-            'opacity-10' keeps it subtle so text is readable. Increase opacity if you want it stronger. */}
         <div 
             className="absolute inset-0 w-full h-full z-0 opacity-30 mix-blend-multiply"
             style={{
@@ -35,7 +60,7 @@ const Landingpage = () => {
                 backgroundSize: 'cover',
                 backgroundPosition: 'center',
                 backgroundRepeat: 'no-repeat',
-                filter: 'grayscale(100%) contrast(120%)' // Optional: Makes lines sharper
+                filter: 'grayscale(100%) contrast(120%)'
             }}
         />
       </div>
@@ -92,29 +117,52 @@ const Landingpage = () => {
           transition={{ duration: 0.8 }}
           className="relative z-10 flex flex-col items-center justify-center min-h-screen px-4 text-center"
         >
-          <div className="max-w-4xl">
+          <div className="max-w-4xl flex flex-col items-center">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/40 border border-white/60 shadow-sm mb-8 backdrop-blur-md">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-[10px] font-bold text-slate-600 tracking-wider">SYSTEM SECURE</span>
             </div>
             
-            <h1 className="text-6xl md:text-8xl font-black text-slate-900 tracking-tighter mb-6 leading-[0.9]">
-              Rubix<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">AI</span>
-            </h1>
+            {/* --- GLITCH LOGO IMPLEMENTATION --- */}
+            <motion.h1 
+              initial="rest"
+              whileHover="hover"
+              className="text-6xl md:text-8xl font-black text-slate-900 tracking-tighter mb-6 leading-[0.9] cursor-default relative"
+            >
+               <motion.span 
+                 variants={colorGlitchVariant} 
+                 className="inline-block relative z-10"
+               >
+                  Rubix<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">AI</span>
+               </motion.span>
+            </motion.h1>
+            {/* ---------------------------------- */}
             
             <p className="text-xl text-slate-500 max-w-2xl mx-auto mb-10 leading-relaxed font-medium">
               Next-generation proctoring powered by <br/>spatial intelligence.
             </p>
 
             <motion.button
-              whileHover={{ scale: 1.05, paddingLeft: "3rem", paddingRight: "3rem" }}
+              layout 
+              initial={{ scale: 1, paddingLeft: "2rem", paddingRight: "2rem" }} 
+              whileHover={{ 
+                scale: 1.05, 
+                paddingLeft: "3.5rem", 
+                paddingRight: "3.5rem" 
+              }}
               whileTap={{ scale: 0.95 }}
+              transition={{ 
+                type: "spring", 
+                stiffness: 300, 
+                damping: 20 
+              }}
               onClick={() => setShowLogin(true)}
-              className="group relative inline-flex items-center gap-2 px-8 py-4 bg-slate-900 text-white rounded-full text-lg font-bold shadow-2xl shadow-blue-900/20 overflow-hidden transition-all"
+              className="group relative inline-flex items-center justify-center gap-2 py-4 bg-slate-900 text-white rounded-full text-lg font-bold shadow-2xl shadow-blue-900/20 overflow-hidden"
             >
-              <span>Enter Portal</span>
-              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent z-10" />
+              <span className="relative z-10">Enter Portal</span>
+              <ArrowRight className="w-5 h-5 relative z-10 group-hover:translate-x-1 transition-transform" />
+              
+              <div className="absolute inset-0 -translate-x-full group-hover:animate-[shimmer_1.5s_infinite] bg-gradient-to-r from-transparent via-white/20 to-transparent z-0" />
             </motion.button>
           </div>
         </motion.div>

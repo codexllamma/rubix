@@ -162,7 +162,7 @@ const Login = () => {
                 className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
                 value={formData.username}
                 onChange={handleChange}
-                placeholder="Enter username"
+                placeholder="Username"
               />
             </motion.div>
 
