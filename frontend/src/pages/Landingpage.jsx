@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { Lock, Unlock, ArrowRight } from 'lucide-react';
 import LoginPage from './login'; 
 import FaceTexture from '../assets/istockphoto-1076840934-612x612.jpg';
 import HeadRotationVideo from '../assets/HeadRotationVideo.mp4';
 
-// --- GLITCH VARIANT FOR LOGO ---
+// --- GLITCH VARIANT ---
 const colorGlitchVariant = {
   rest: {
     textShadow: "0px 0px 0px rgba(0,0,0,0)",
     filter: "hue-rotate(0deg) contrast(1)",
     x: 0
   },
-  hover: {
+  active: { // Renamed from 'hover' to 'active' for clarity since it runs constantly
     textShadow: [
       "2px 0px #00ffff, -2px 0px #ff00ff",
       "-2px 0px #ff0000, 2px 0px #0000ff",
@@ -33,18 +33,79 @@ const colorGlitchVariant = {
   },
 };
 
+// --- NEW COMPONENT: 3D TILT LOGO ---
+const TiltLogo = () => {
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+
+  // Smooth out the mouse movement using springs
+  const mouseX = useSpring(x, { stiffness: 150, damping: 15 });
+  const mouseY = useSpring(y, { stiffness: 150, damping: 15 });
+
+  // Map mouse position to rotation degrees
+  // If mouse is on left (-1), rotateY is positive (left side comes up)
+  const rotateX = useTransform(mouseY, [-0.5, 0.5], [15, -15]); 
+  const rotateY = useTransform(mouseX, [-0.5, 0.5], [-15, 15]);
+
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    
+    // Calculate mouse position relative to center of element (-0.5 to 0.5)
+    const relativeX = (e.clientX - rect.left) / width - 0.5;
+    const relativeY = (e.clientY - rect.top) / height - 0.5;
+
+    x.set(relativeX);
+    y.set(relativeY);
+  };
+
+  const handleMouseLeave = () => {
+    x.set(0);
+    y.set(0);
+  };
+
+  return (
+    <motion.div
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      style={{
+        rotateX,
+        rotateY,
+        transformStyle: "preserve-3d", // Essential for 3D effect
+        perspective: 1000 // Adds depth perception
+      }}
+      className="inline-block cursor-default mb-6 relative z-20"
+    >
+      <motion.h1 
+        // Run glitch animation constantly
+        initial="rest"
+        animate="active" 
+        className="text-6xl md:text-8xl font-black text-slate-900 tracking-tighter leading-[0.9]"
+      >
+         <motion.span 
+           variants={colorGlitchVariant} 
+           className="inline-block relative z-10"
+           // Add a slight translation Z to make text pop off the rotation plane
+           style={{ transform: "translateZ(50px)" }} 
+         >
+            Rubix<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">AI</span>
+         </motion.span>
+      </motion.h1>
+    </motion.div>
+  );
+};
+
 const Landingpage = () => {
   const [loadingStep, setLoadingStep] = useState('locked'); 
   const [showLogin, setShowLogin] = useState(false);
   const videoRef = useRef(null);
 
   useEffect(() => {
-    // 1. Wait 1.5s, then unlock
     const unlockTimer = setTimeout(() => {
         setLoadingStep('unlocking');
     }, 1500);
 
-    // 2. Wait another 1.5s, then play video
     const videoTimer = setTimeout(() => {
         setLoadingStep('video');
     }, 3000);
@@ -65,13 +126,9 @@ const Landingpage = () => {
     }
   }, [loadingStep]);
 
-  // 3. SMART TRANSITION: Trigger much earlier for overlapping effect
   const handleTimeUpdate = () => {
     if (videoRef.current && loadingStep === 'video') {
         const timeLeft = videoRef.current.duration - videoRef.current.currentTime;
-        
-        // CHANGED: Trigger 2.5 seconds before video ends (was 1.5s)
-        // This makes the content appear while the head is still turning.
         if (timeLeft < 2.5) {
             setLoadingStep('complete');
         }
@@ -110,8 +167,7 @@ const Landingpage = () => {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0, transition: { duration: 2.0, ease: "easeInOut" } }} 
-                // Using flex-center to ensure the video stays exactly in the middle
-                className="fixed inset-0 z-40 bg-black flex items-center justify-center p-4" // Added p-4 as a safety buffer
+                className="fixed inset-0 z-40 bg-black flex items-center justify-center p-4"
             >
                 <video
                     ref={videoRef}
@@ -120,8 +176,6 @@ const Landingpage = () => {
                     muted    
                     playsInline
                     onTimeUpdate={handleTimeUpdate}
-                    // FIX: Changed from w-full h-full to max-w/max-h
-                    // This ensures the video keeps its aspect ratio and never overflows the screen width
                     className="max-w-full max-h-full w-auto h-auto object-contain shadow-2xl"
                 />
             </motion.div>
@@ -174,14 +228,12 @@ const Landingpage = () => {
         {loadingStep === 'complete' && (
           <motion.div 
             key="main-content"
-            // Start slightly invisible and move up
             initial={{ opacity: 0, y: 30, filter: "blur(10px)" }}
             animate={{ 
                 opacity: showLogin ? 0.3 : 1, 
                 y: 0, 
                 filter: showLogin ? "blur(10px)" : "blur(0px)" 
             }} 
-            // CHANGED: Fast entry (0.8s) so it "pops" up quickly once triggered
             transition={{ duration: 0.8, ease: "easeOut" }}
             className="relative z-10 flex flex-col items-center justify-center min-h-screen px-4 text-center"
           >
@@ -191,21 +243,9 @@ const Landingpage = () => {
                 <span className="text-[10px] font-bold text-slate-600 tracking-wider">SYSTEM SECURE</span>
               </div>
               
-              {/* --- GLITCH LOGO --- */}
-              {/* CHANGE HERE: animate="hover" ensures it runs constantly */}
-              <motion.h1 
-                initial="rest"
-                animate="hover" 
-                className="text-6xl md:text-8xl font-black text-slate-900 tracking-tighter mb-6 leading-[0.9] cursor-default relative"
-              >
-                 <motion.span 
-                   variants={colorGlitchVariant} 
-                   className="inline-block relative z-10"
-                 >
-                    Rubix<span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">AI</span>
-                 </motion.span>
-              </motion.h1>
-              {/* ------------------- */}
+              {/* --- 3D TILT LOGO --- */}
+              <TiltLogo />
+              {/* -------------------- */}
               
               <p className="text-xl text-slate-500 max-w-2xl mx-auto mb-10 leading-relaxed font-medium">
                 Next-generation proctoring powered by <br/>spatial intelligence.

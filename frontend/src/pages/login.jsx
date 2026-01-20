@@ -3,9 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import Tilt from 'react-parallax-tilt';
 import { motion, useMotionValue, useSpring, useMotionTemplate, useAnimation } from 'framer-motion';
 import SmokeLogo from '../components/ui/SmokeLogo';
+// 1. IMPORT THE CONTEXT HOOK
+import { useUser } from '../context/UserContext'; 
 
 const Login = () => {
   const navigate = useNavigate();
+  // 2. GET THE UPDATER FUNCTION
+  const { updateUser } = useUser(); 
+  
   const cardRef = useRef(null);
 
   // Animation Controls
@@ -103,8 +108,11 @@ const Login = () => {
       if (user === 'admin' && pass === 'admin') {
         navigate('/proctor');
       } else {
-        // --- CHANGE HERE: Pass state to dashboard ---
-        navigate('/dashboard', { state: { username: user } });
+        // 3. THIS IS THE FIX:
+        // Update the Global Context "Brain" before navigating
+        updateUser({ name: user });
+        
+        navigate('/dashboard'); 
       }
 
     } catch (err) {

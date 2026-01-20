@@ -9,6 +9,7 @@ import {
 import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
+import { useUser } from "../context/UserContext"; // 1. Import the Context Hook
 
 const navItems = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/dashboard" },
@@ -17,9 +18,14 @@ const navItems = [
   { icon: History, label: "Exam History", href: "/history" },
 ];
 
-export function DashboardSidebar({ username = "Student" }) {
+export function DashboardSidebar() {
+  // 2. Consume global user data instead of Props
+  const { user } = useUser(); 
   const location = useLocation();
   const [expanded, setExpanded] = useState(false);
+
+  // Fallback if context is loading or empty (optional safety)
+  const displayName = user?.name || "Student";
 
   const getInitials = (name) => {
     if (!name) return "ST";
@@ -30,14 +36,13 @@ export function DashboardSidebar({ username = "Student" }) {
 
   return (
     <motion.aside
-      // 1. Smoother Animation Settings (Softer Spring)
       initial={{ width: "80px" }}
       animate={{ width: expanded ? "280px" : "80px" }}
       transition={{ type: "spring", stiffness: 200, damping: 25, mass: 0.8 }} 
       onMouseEnter={() => setExpanded(true)}
       onMouseLeave={() => setExpanded(false)}
       className={cn(
-        "relative z-50 h-screen flex flex-col border-r border-white/20 bg-white/70 backdrop-blur-xl shadow-2xl overflow-hidden" // Added overflow-hidden to prevent content jitter
+        "relative z-50 h-screen flex flex-col border-r border-white/20 bg-white/70 backdrop-blur-xl shadow-2xl overflow-hidden"
       )}
     >
       {/* Logo Area */}
@@ -69,7 +74,8 @@ export function DashboardSidebar({ username = "Student" }) {
           )}
         >
           <div className="h-10 w-10 shrink-0 rounded-full bg-gradient-to-tr from-blue-100 to-indigo-100 border border-white flex items-center justify-center text-blue-700 font-bold shadow-sm">
-            {getInitials(username)}
+            {/* 3. Use dynamic initials based on global data */}
+            {getInitials(displayName)}
           </div>
 
           <AnimatePresence mode="wait">
@@ -81,8 +87,9 @@ export function DashboardSidebar({ username = "Student" }) {
                 transition={{ duration: 0.2 }}
                 className="flex flex-col overflow-hidden whitespace-nowrap"
               >
+                {/* 4. Display Global Name */}
                 <span className="text-sm font-bold text-slate-700">
-                  {username}
+                  {displayName}
                 </span>
                 <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
                   Senior Student
@@ -98,8 +105,8 @@ export function DashboardSidebar({ username = "Student" }) {
         {navItems.map((item) => {
           const isActive = location.pathname === item.href;
           return (
-            // 2. CRITICAL FIX: Pass 'state={{ username }}' to persist the name on click
-            <Link key={item.href} to={item.href} state={{ username: username }}>
+            // 5. Removed 'state={{ username }}' - No longer needed!
+            <Link key={item.href} to={item.href}>
               <div
                 className={cn(
                   "relative flex items-center gap-4 px-3 py-3 rounded-xl transition-all duration-200 group",
