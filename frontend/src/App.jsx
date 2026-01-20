@@ -7,6 +7,8 @@ import Proctor from './pages/Proctor';
 import Dashboard from './pages/Dashboard';
 import TestingRules from './pages/testingRules';
 import Exam from './pages/Exam'; 
+// 1. IMPORT THE NEW PAGE
+import ProfileSettings from './pages/ProfileSetting'; 
 
 function App() {
   return (
@@ -22,13 +24,15 @@ function App() {
         <Route path="/testingRules" element={<TestingRules />} />
         
         {/* Step 3: Student (Monitoring Lobby) */}
-        {/* FIX: Added the element prop here */}
         <Route path="/student" element={<Student />} /> 
         
         {/* Step 4: The Actual Exam Paper (Questions) */}
         <Route path="/exam-paper" element={<Exam />} />
         
         <Route path="/proctor" element={<Proctor />} />
+
+        {/* 2. profile setting from dashboard */}
+        <Route path="/settings" element={<ProfileSettings />} />
       </Routes>
     </Router>
   );
