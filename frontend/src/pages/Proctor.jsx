@@ -1,26 +1,36 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
 import Peer from "simple-peer";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  ShieldAlert, 
-  Activity, 
-  Video, 
-  History, 
-  Trash2, 
-  User, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Signal 
+import {
+  Activity,
+  Video,
+  History,
+  Trash2,
+  User,
+  AlertTriangle,
+  CheckCircle2,
+  Signal,
+  Eye,
 } from "lucide-react";
 
 const Proctor = () => {
-  const [logs, setLogs] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
-  const [activeStreams, setActiveStreams] = useState({}); // { student_id: MediaStream }
+
+  // ✅ logs grouped per student
+  const [logsByStudent, setLogsByStudent] = useState({}); // { [studentId]: log[] }
+
+  // ✅ quick student summary for cards
+  const [students, setStudents] = useState({}); // { [studentId]: { lastRisk, lastValue, lastSeen, count } }
+
+  // ✅ which student's logs to show
+  const [selectedStudentId, setSelectedStudentId] = useState(null);
+
+  // ✅ P2P streams per student
+  const [activeStreams, setActiveStreams] = useState({}); // { [studentId]: MediaStream }
 
   const socketRef = useRef(null);
-  const peersRef = useRef({}); // { student_id: Peer }
+  const peersRef = useRef({}); // { [studentId]: Peer }
 
   const WS_BASE = import.meta.env.VITE_WS_HOST;
 
@@ -34,10 +44,7 @@ const Proctor = () => {
   });
 
   const startLiveFeed = (studentId) => {
-    if (!studentId) {
-      console.warn("❌ startLiveFeed called with empty studentId");
-      return;
-    }
+    if (!studentId) return;
 
     if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
       console.warn("❌ Proctor WS not open yet, cannot request live feed");
@@ -58,18 +65,24 @@ const Proctor = () => {
     });
 
     peer.on("signal", (signal) => {
-      console.log(`📤 Sending SIGNAL to backend -> studentId=${studentId}`);
-
       if (socketRef.current?.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({ type: "signal", target_id: studentId, signal }));
+        socketRef.current.send(
+          JSON.stringify({
+            type: "signal",
+            target_id: studentId,
+            signal,
+          })
+        );
       }
     });
 
     peer.on("stream", (stream) => {
+      console.log(`🎥 Received stream from ${studentId}`);
       setActiveStreams((prev) => ({ ...prev, [studentId]: stream }));
     });
 
     peer.on("close", () => {
+      console.log(`🧹 Peer closed for ${studentId}`);
       setActiveStreams((prev) => {
         const copy = { ...prev };
         delete copy[studentId];
@@ -83,6 +96,31 @@ const Proctor = () => {
     peersRef.current[studentId] = peer;
   };
 
+  const clearStudentLogs = (studentId) => {
+    setLogsByStudent((prev) => {
+      const copy = { ...prev };
+      delete copy[studentId];
+      return copy;
+    });
+
+    setStudents((prev) => {
+      const copy = { ...prev };
+      delete copy[studentId];
+      return copy;
+    });
+
+    // if currently selected student is cleared
+    if (selectedStudentId === studentId) {
+      setSelectedStudentId(null);
+    }
+  };
+
+  const clearAllLogs = () => {
+    setLogsByStudent({});
+    setStudents({});
+    setSelectedStudentId(null);
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -91,21 +129,13 @@ const Proctor = () => {
       return;
     }
 
-    const WS_URL = `${WS_BASE}/ws/proctor`;
-    console.log("🔌 Proctor connecting to:", WS_URL);
-
-    const socket = new WebSocket(WS_URL);
+    const socket = new WebSocket(`${WS_BASE}/ws/proctor`);
     socketRef.current = socket;
 
     socket.onopen = () => {
       if (!isMounted) return;
-      console.log("✅ Proctor Dashboard WS Connected");
+      console.log("✅ Proctor WS Connected");
       setIsConnected(true);
-
-      // ✅ Send hello ping to backend (debug)
-      try {
-        socket.send(JSON.stringify({ type: "PROCTOR_HELLO", ts: Date.now() }));
-      } catch {}
     };
 
     socket.onmessage = (event) => {
@@ -113,260 +143,302 @@ const Proctor = () => {
 
       debugRef.current.totalMessages += 1;
 
-      // ✅ raw debug (first 200 chars)
-      console.log(
-        `📥 [${debugRef.current.totalMessages}] Proctor WS RAW:`,
-        typeof event.data,
-        String(event.data).slice(0, 200)
-      );
       try {
         const data = JSON.parse(event.data);
 
-        // ✅ show parsed debug in console (collapsed object)
-        console.log("📦 Proctor WS JSON:", data);
-
-        // 1) WebRTC signaling response
+        // ✅ SIGNAL handling
         if (data.type === "signal") {
           debugRef.current.signalMessages += 1;
 
-          const targetPeer = peersRef.current[data.sender_id];
+          const senderId = data.sender_id;
+          const targetPeer = peersRef.current[senderId];
 
-          console.log(
-            `☎️ SIGNAL received. sender=${senderId} hasPeer=${!!targetPeer} hasSignal=${!!data.signal}`
-          );
-          if (targetPeer && data.signal) targetPeer.signal(data.signal);
-            console.log("✅ SIGNAL forwarded into peer.signal()");
-          } else {
-            console.warn("⚠️ SIGNAL ignored (no peer or missing signal payload)");
-
+          if (targetPeer && data.signal) {
+            targetPeer.signal(data.signal);
+          }
           return;
         }
 
-        // 2) AI Logs from backend
+        // ✅ AI LOG handling
         if (data.student_id && (data.value || data.risk || data.status)) {
           debugRef.current.aiMessages += 1;
 
+          const studentId = data.student_id;
+
           const newLog = {
             ...data,
-            id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2),
+            id: crypto.randomUUID
+              ? crypto.randomUUID()
+              : Math.random().toString(36).slice(2),
             value: data.value || data.status || "Unknown",
             risk: data.risk || "LOW",
             timestamp: new Date().toLocaleTimeString(),
           };
 
-          console.log(
-            `✅ AI LOG received from backend -> student=${newLog.student_id} risk=${newLog.risk} value=${newLog.value}`
-          );
-          setLogs((prev) => [newLog, ...prev].slice(0, 50));
+          // ✅ group logs by student
+          setLogsByStudent((prev) => {
+            const list = prev[studentId] || [];
+            return {
+              ...prev,
+              [studentId]: [newLog, ...list].slice(0, 50),
+            };
+          });
+
+          // ✅ update student card summary
+          setStudents((prev) => {
+            const old = prev[studentId] || { count: 0 };
+            return {
+              ...prev,
+              [studentId]: {
+                lastRisk: newLog.risk,
+                lastValue: newLog.value,
+                lastSeen: newLog.timestamp,
+                count: (old.count || 0) + 1,
+              },
+            };
+          });
+
+          // ✅ auto-select first student when first data comes
+          if (!selectedStudentId) {
+            setSelectedStudentId(studentId);
+          }
+
+          return;
         }
 
-        // 3) Unknown messages
         debugRef.current.unknownMessages += 1;
-        console.warn("ℹ️ Unknown WS payload (not signal / not AI log):", data);
       } catch (err) {
         debugRef.current.parseErrors += 1;
-        console.error("❌ Proctor JSON parse error:", err);
-      }
-
-      // ✅ print counters every 5 messages
-      if (debugRef.current.totalMessages % 5 === 0) {
-        console.log("📊 Proctor WS Stats:", { ...debugRef.current });
+        console.error("❌ Proctor parse error:", err);
       }
     };
 
-    socket.onerror = (e) => {
-      console.error("❌ Proctor WS Error", e);
-    };
+    socket.onerror = (e) => console.error("❌ Proctor WS Error", e);
 
-    socket.onclose = () => { if (isMounted) setIsConnected(false); };
+    socket.onclose = () => {
+      if (isMounted) setIsConnected(false);
+    };
 
     return () => {
       isMounted = false;
-      try { socket.close(); } catch {}
-      Object.values(peersRef.current).forEach((p) => p.destroy());
+
+      try {
+        socket.close();
+      } catch {}
+
+      Object.values(peersRef.current).forEach((p) => {
+        try {
+          p.destroy();
+        } catch {}
+      });
 
       peersRef.current = {};
       setActiveStreams({});
     };
-  }, [WS_BASE]);
+  }, [WS_BASE, selectedStudentId]);
 
-  const currentStatus = logs[0] || { value: "System Idle", risk: "LOW", student_id: null };
+  const studentList = useMemo(() => {
+    const ids = Object.keys(students);
+
+    // sort: HIGH risk first, then most recent
+    return ids.sort((a, b) => {
+      const ra = students[a]?.lastRisk === "HIGH" ? 1 : 0;
+      const rb = students[b]?.lastRisk === "HIGH" ? 1 : 0;
+      if (ra !== rb) return rb - ra;
+      return (students[b]?.count || 0) - (students[a]?.count || 0);
+    });
+  }, [students]);
+
+  const selectedLogs = selectedStudentId ? logsByStudent[selectedStudentId] || [] : [];
 
   return (
     <div className="min-h-screen bg-[#F3F4F6] font-sans text-slate-900 overflow-hidden relative">
-      
-      {/* --- Background Ambience --- */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-5%] w-[600px] h-[600px] bg-indigo-200/40 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-5%] w-[600px] h-[600px] bg-blue-200/40 rounded-full blur-[120px]" />
-      </div>
-
       <Navbar isConnected={isConnected} />
 
-      <main className="relative z-10 pt-28 pb-8 px-6 lg:px-12 grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 max-w-[1800px] mx-auto w-full h-screen max-h-screen">
-        
-        {/* --- LEFT COLUMN: Live Controls & Status --- */}
-        <motion.section 
-          initial={{ x: -50, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          className="flex flex-col gap-6 h-full overflow-hidden"
-        >
-          
-          {/* 1. Status Card */}
-          <div className="relative overflow-hidden rounded-3xl bg-white/70 backdrop-blur-xl border border-white/60 shadow-xl p-6 transition-all">
-            <div className="flex justify-between items-start mb-4">
-              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/50 border border-white/60 shadow-sm">
+      <main className="pt-28 pb-8 px-6 lg:px-12 grid grid-cols-1 lg:grid-cols-[450px_1fr] gap-8 max-w-[1800px] mx-auto w-full">
+        {/* LEFT: Student Containers */}
+        <section className="flex flex-col gap-6">
+          {/* Connection */}
+          <div className="rounded-2xl bg-white/70 backdrop-blur-xl border border-white/60 shadow-xl p-5">
+            <div className="flex justify-between items-center">
+              <div className="flex items-center gap-2">
                 <Activity className="h-4 w-4 text-blue-600" />
-                <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Live Assessment</span>
+                <p className="text-xs font-black uppercase tracking-widest text-slate-500">
+                  Proctor Control Panel
+                </p>
               </div>
-              <div className={`h-3 w-3 rounded-full ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-red-500"}`} />
+
+              <div
+                className={`text-[10px] px-2 py-1 rounded-full font-bold border ${
+                  isConnected
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    : "bg-red-50 text-red-700 border-red-200"
+                }`}
+              >
+                {isConnected ? "CONNECTED" : "DISCONNECTED"}
+              </div>
             </div>
 
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={currentStatus.id || "idle"}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-              >
-                <h2 className={`text-3xl font-black tracking-tight mb-1 ${currentStatus.risk === "HIGH" ? "text-rose-600" : "text-slate-800"}`}>
-                  {currentStatus.value}
-                </h2>
-                <p className="text-sm font-medium text-slate-500 flex items-center gap-2">
-                  <User className="h-3 w-3" />
-                  {currentStatus.student_id || "Waiting for data stream..."}
-                </p>
-              </motion.div>
-            </AnimatePresence>
+            <div className="mt-3 flex justify-between items-center">
+              <p className="text-sm font-bold text-slate-800">
+                Active Students: {studentList.length}
+              </p>
 
-            {/* Action Button */}
-            <div className="mt-6">
               <button
-                disabled={!currentStatus.student_id}
-                onClick={() => startLiveFeed(currentStatus.student_id)}
-                className={`w-full py-4 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all hover:scale-[1.02] active:scale-[0.98]
-                  ${currentStatus.student_id 
-                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-blue-500/25 hover:shadow-blue-500/40" 
-                    : "bg-slate-200 text-slate-400 cursor-not-allowed"
-                  }`}
+                onClick={clearAllLogs}
+                className="text-xs font-bold text-slate-400 hover:text-rose-500 flex items-center gap-2"
               >
-                <Video className="h-4 w-4" />
-                {currentStatus.student_id ? `Inspect ${currentStatus.student_id}` : "No Active Subject"}
+                <Trash2 className="h-4 w-4" />
+                Clear All
               </button>
             </div>
-
-            {/* ✅ DEBUG PANEL */}
-            <div className="mt-4 text-[11px] text-slate-500 font-mono bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <div>WS Connected: {isConnected ? "YES" : "NO"}</div>
-              <div>Total msgs: {debugRef.current.totalMessages}</div>
-              <div>AI msgs: {debugRef.current.aiMessages}</div>
-              <div>Signal msgs: {debugRef.current.signalMessages}</div>
-              <div>Unknown msgs: {debugRef.current.unknownMessages}</div>
-              <div>Parse errors: {debugRef.current.parseErrors}</div>
-            </div>
-
-            {/* ✅ DEBUG PANEL */}
-            <div className="mt-4 text-[11px] text-slate-500 font-mono bg-slate-50 border border-slate-200 rounded-xl p-3">
-              <div>WS Connected: {isConnected ? "YES" : "NO"}</div>
-              <div>Total msgs: {debugRef.current.totalMessages}</div>
-              <div>AI msgs: {debugRef.current.aiMessages}</div>
-              <div>Signal msgs: {debugRef.current.signalMessages}</div>
-              <div>Unknown msgs: {debugRef.current.unknownMessages}</div>
-              <div>Parse errors: {debugRef.current.parseErrors}</div>
-            </div>
           </div>
 
-          {/* 2. Live Feeds Container */}
-          <div className="flex-1 bg-slate-900 rounded-3xl border border-slate-700/50 shadow-2xl overflow-hidden flex flex-col p-1">
-            <div className="px-5 py-3 flex items-center justify-between border-b border-white/10">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Signal className="h-3 w-3 text-emerald-400" /> Live Feeds
-              </span>
-              <span className="bg-white/10 text-white/60 px-2 py-0.5 rounded text-[10px] font-bold">
-                {Object.keys(activeStreams).length} Active
-              </span>
-            </div>
-            
-            <div className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar-dark">
-              {Object.keys(activeStreams).length === 0 && (
-                <div className="h-full flex flex-col items-center justify-center text-slate-600 space-y-2 opacity-50">
-                  <Video className="h-10 w-10 mb-2" />
-                  <p className="text-xs font-medium">No active surveillance feeds</p>
-                </div>
-              )}
+          {/* Student Cards */}
+          <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+            {studentList.length === 0 && (
+              <div className="rounded-2xl bg-white/70 border border-white/60 shadow p-6 text-center text-slate-500 text-sm">
+                Waiting for students to stream...
+              </div>
+            )}
 
-              {Object.entries(activeStreams).map(([id, stream]) => (
-                <div key={id} className="relative rounded-2xl overflow-hidden border-2 border-indigo-500/30">
-                  <div className="absolute top-2 left-2 bg-indigo-600 text-[8px] text-white px-2 py-0.5 rounded z-10 font-bold">
-                    LIVE: {id}
+            {studentList.map((sid) => {
+              const s = students[sid];
+              const isSelected = sid === selectedStudentId;
+              const high = s?.lastRisk === "HIGH";
+
+              return (
+                <div
+                  key={sid}
+                  className={`rounded-2xl border shadow-sm p-5 bg-white/70 backdrop-blur-xl transition-all ${
+                    isSelected
+                      ? "border-indigo-300 ring-2 ring-indigo-200"
+                      : "border-white/60 hover:border-indigo-200"
+                  }`}
+                >
+                  <div className="flex justify-between items-start gap-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <User className="h-4 w-4 text-slate-500" />
+                        <p className="font-black text-slate-800 text-sm">{sid}</p>
+                      </div>
+
+                      <p className="text-xs text-slate-500 mt-1">
+                        Last Seen: <span className="font-bold">{s?.lastSeen || "-"}</span>
+                      </p>
+
+                      <p className="text-xs text-slate-500 mt-1">
+                        Last Status:{" "}
+                        <span className={`font-bold ${high ? "text-rose-600" : "text-slate-700"}`}>
+                          {s?.lastValue || "—"}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div
+                      className={`text-[10px] font-black px-2 py-1 rounded-full border ${
+                        high
+                          ? "bg-rose-50 text-rose-700 border-rose-200"
+                          : "bg-slate-50 text-slate-600 border-slate-200"
+                      }`}
+                    >
+                      {high ? "HIGH RISK" : "LOW RISK"}
+                    </div>
                   </div>
 
-                  <video
-                    autoPlay
-                    playsInline
-                    ref={(el) => {
-                      if (el) el.srcObject = stream;
-                    }}
-                    className="w-full h-auto bg-black"
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        </motion.section>
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    <button
+                      onClick={() => setSelectedStudentId(sid)}
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center gap-2"
+                    >
+                      <Eye className="h-4 w-4" />
+                      Logs ({s?.count || 0})
+                    </button>
 
-        {/* --- RIGHT COLUMN: Audit Logs --- */}
-        <motion.section 
-          initial={{ x: 50, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          className="bg-white/60 backdrop-blur-xl rounded-3xl border border-white/60 shadow-xl flex flex-col overflow-hidden h-full"
-        >
-          {/* Logs Header */}
+                    <button
+                      onClick={() => startLiveFeed(sid)}
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-2"
+                    >
+                      <Video className="h-4 w-4" />
+                      Monitor Live
+                    </button>
+
+                    <button
+                      onClick={() => clearStudentLogs(sid)}
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center gap-2"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Clear
+                    </button>
+                  </div>
+
+                  {/* Live stream preview if active */}
+                  {activeStreams[sid] && (
+                    <div className="mt-4 rounded-xl overflow-hidden border border-indigo-200">
+                      <video
+                        autoPlay
+                        playsInline
+                        ref={(el) => {
+                          if (el) el.srcObject = activeStreams[sid];
+                        }}
+                        className="w-full h-auto bg-black"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* RIGHT: Selected Student Logs */}
+        <section className="bg-white/60 backdrop-blur-xl rounded-3xl border border-white/60 shadow-xl flex flex-col overflow-hidden">
           <div className="px-6 py-5 border-b border-slate-200/60 bg-white/40 flex justify-between items-center backdrop-blur-md">
             <div className="flex items-center gap-3">
               <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
                 <History className="h-4 w-4" />
               </div>
+
               <div>
-                <h3 className="font-bold text-slate-800 text-sm">Real-time Audit Log</h3>
-                <p className="text-[10px] font-medium text-slate-500">AI-detected anomalies</p>
+                <h3 className="font-bold text-slate-800 text-sm">
+                  Audit Logs {selectedStudentId ? `• ${selectedStudentId}` : ""}
+                </h3>
+                <p className="text-[10px] font-medium text-slate-500">
+                  Click a student to view logs
+                </p>
               </div>
             </div>
-            
-            <button
-              onClick={() => setLogs([])}
-              className="group p-2 hover:bg-rose-50 rounded-lg transition-colors"
-              title="Clear Logs"
-            >
-              <Trash2 className="h-4 w-4 text-slate-400 group-hover:text-rose-500 transition-colors" />
-            </button>
           </div>
 
-          {/* Logs List */}
           <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            {!selectedStudentId && (
+              <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
+                <Signal className="h-12 w-12 mb-3 text-slate-300" />
+                <p className="text-sm font-medium">No student selected</p>
+                <p className="text-xs">Pick a student container on the left.</p>
+              </div>
+            )}
+
             <AnimatePresence initial={false}>
-              {logs.map((log) => (
+              {selectedLogs.map((log) => (
                 <LogItem key={log.id} log={log} />
               ))}
             </AnimatePresence>
-            
-            {logs.length === 0 && (
+
+            {selectedStudentId && selectedLogs.length === 0 && (
               <div className="h-full flex flex-col items-center justify-center text-slate-400 opacity-60">
-                <ShieldAlert className="h-12 w-12 mb-3 text-slate-300" />
-                <p className="text-sm font-medium">System Secure</p>
-                <p className="text-xs">No anomalies detected yet.</p>
+                <Activity className="h-12 w-12 mb-3 text-slate-300" />
+                <p className="text-sm font-medium">No logs yet</p>
+                <p className="text-xs">Waiting for anomalies...</p>
               </div>
             )}
           </div>
-        </motion.section>
-
+        </section>
       </main>
     </div>
   );
 };
 
-// --- Sub-component for individual log items ---
 const LogItem = ({ log }) => {
   const isHighRisk = log.risk === "HIGH";
 
@@ -377,50 +449,58 @@ const LogItem = ({ log }) => {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
       className={`relative p-4 rounded-2xl border transition-all hover:shadow-md group
-        ${isHighRisk 
-          ? "bg-rose-50/50 border-rose-100 hover:border-rose-200" 
-          : "bg-white border-slate-100 hover:border-blue-100"}`}
+        ${
+          isHighRisk
+            ? "bg-rose-50/50 border-rose-100 hover:border-rose-200"
+            : "bg-white border-slate-100 hover:border-blue-100"
+        }`}
     >
       <div className="flex justify-between items-start mb-2">
         <div className="flex items-center gap-2">
-          {isHighRisk 
-            ? <AlertTriangle className="h-4 w-4 text-rose-500" /> 
-            : <CheckCircle2 className="h-4 w-4 text-slate-400" />}
-          
-          <span className={`text-xs font-bold uppercase tracking-wider ${isHighRisk ? "text-rose-600" : "text-slate-500"}`}>
+          {isHighRisk ? (
+            <AlertTriangle className="h-4 w-4 text-rose-500" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 text-slate-400" />
+          )}
+
+          <span
+            className={`text-xs font-bold uppercase tracking-wider ${
+              isHighRisk ? "text-rose-600" : "text-slate-500"
+            }`}
+          >
             {isHighRisk ? "Violation Detected" : "Status Update"}
           </span>
         </div>
-        <span className="text-[10px] font-mono font-medium text-slate-400">
-          {log.timestamp}
-        </span>
+
+        <span className="text-[10px] font-mono font-medium text-slate-400">{log.timestamp}</span>
       </div>
 
       <div className="pl-6">
         <h4 className={`text-sm font-bold mb-1 ${isHighRisk ? "text-slate-900" : "text-slate-700"}`}>
           {log.value}
         </h4>
+
         <div className="flex items-center gap-2 mt-2">
           <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[10px] font-bold border border-slate-200">
             ID: {log.student_id}
           </span>
           {isHighRisk && (
-             <span className="bg-rose-100 text-rose-600 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200">
-               HIGH RISK
-             </span>
+            <span className="bg-rose-100 text-rose-600 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200">
+              HIGH RISK
+            </span>
           )}
         </div>
       </div>
 
       {log.snapshot && (
-        <motion.div 
+        <motion.div
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
-          className="mt-3 ml-6 overflow-hidden rounded-lg border border-slate-200 shadow-sm w-48"
+          className="mt-3 ml-6 overflow-hidden rounded-lg border border-slate-200 shadow-sm w-56"
         >
-          <img 
-            src={`data:image/jpeg;base64,${log.snapshot}`} 
-            alt="Evidence" 
+          <img
+            src={`data:image/jpeg;base64,${log.snapshot}`}
+            alt="Evidence"
             className="w-full h-auto object-cover"
           />
         </motion.div>

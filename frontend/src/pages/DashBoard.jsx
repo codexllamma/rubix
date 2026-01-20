@@ -10,19 +10,73 @@ import {
   FileText,
 } from "lucide-react";
 import { DashboardSidebar } from "@/components/DashboardSidebar";
-import { Link, useLocation } from "react-router-dom";
+// 1. IMPORT THE CONTEXT HOOK
+import { useUser } from "@/context/UserContext"; 
+import { Link } from "react-router-dom";
 import examCover from "@/assets/exam-cover.jpg";
 import { ShinyButton } from "@/components/ui/shiny-button";
-import { TypingAnimation } from "@/components/ui/typing-animation";
 import { motion } from "framer-motion";
 
-// --- Sample Avatar Images (Replace these with real URLs in a real app) ---
+// --- Sample Avatar Images ---
 const avatarUrls = [
   "https://i.pravatar.cc/150?img=32",
   "https://i.pravatar.cc/150?img=41",
   "https://i.pravatar.cc/150?img=53",
   "https://i.pravatar.cc/150?img=12",
 ];
+
+// --- Relaxed Staggered Text Component ---
+const StaggeredText = ({ text, className }) => {
+  const characters = Array.from(text);
+
+  const container = {
+    hidden: { opacity: 0 },
+    visible: (i = 1) => ({
+      opacity: 1,
+      transition: { 
+        staggerChildren: 0.08,
+        delayChildren: 0.2 * i 
+      },
+    }),
+  };
+
+  const child = {
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: {
+        type: "spring",
+        damping: 20,
+        stiffness: 80,
+      },
+    },
+    hidden: {
+      opacity: 0,
+      y: 15, 
+      transition: {
+        type: "spring",
+        damping: 20,
+        stiffness: 80,
+      },
+    },
+  };
+
+  return (
+    <motion.h1
+      className={className}
+      variants={container}
+      initial="hidden"
+      animate="visible"
+      style={{ display: "flex", flexWrap: "wrap" }} 
+    >
+      {characters.map((char, index) => (
+        <motion.span variants={child} key={index}>
+          {char === " " ? "\u00A0" : char}
+        </motion.span>
+      ))}
+    </motion.h1>
+  );
+};
 
 // --- Enhanced Stat Card ---
 function StatCard({ icon: Icon, label, value, variant = "default" }) {
@@ -34,7 +88,10 @@ function StatCard({ icon: Icon, label, value, variant = "default" }) {
 
   return (
     <motion.div
-      whileHover={{ y: -5 }}
+      whileHover={{ 
+        y: -5, 
+        transition: { delay: 0, type: "spring", stiffness: 120, damping: 20 } 
+      }}
       className="flex items-center gap-5 rounded-2xl bg-white/60 backdrop-blur-md p-6 border border-white/40 shadow-sm hover:shadow-md transition-all"
     >
       <div className={`flex h-12 w-12 items-center justify-center rounded-xl border ${styles[variant]}`}>
@@ -64,21 +121,35 @@ function ActivityItem({ title, subtitle, icon: Icon, iconBg }) {
 }
 
 export default function Dashboard() {
-  const location = useLocation();
-  const username = location.state?.username || "Student";
+  // 2. USE CONTEXT INSTEAD OF LOCATION
+  const { user } = useUser();
+  
+  // 3. Derived the name from the global context
+  const username = user?.name || "Student";
 
-  // Animation Variants
+  // --- Smoother Global Entrance Variants ---
   const containerVariants = {
     hidden: { opacity: 0 },
     show: {
       opacity: 1,
-      transition: { staggerChildren: 0.1 }
+      transition: { 
+        staggerChildren: 0.15,
+        delayChildren: 0.1
+      }
     }
   };
 
   const itemVariants = {
-    hidden: { opacity: 0, y: 20 },
-    show: { opacity: 1, y: 0 }
+    hidden: { opacity: 0, y: 30 },
+    show: { 
+      opacity: 1, 
+      y: 0,
+      transition: {
+        type: "spring",
+        stiffness: 60,
+        damping: 15
+      }
+    }
   };
 
   const upcomingExams = [
@@ -96,7 +167,8 @@ export default function Dashboard() {
         <div className="absolute bottom-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200/40 rounded-full blur-[100px]" />
       </div>
 
-      <DashboardSidebar username={username} />
+      {/* Sidebar handles its own user data now, no props needed */}
+      <DashboardSidebar />
 
       <main className="flex-1 overflow-y-auto relative z-10">
         <motion.div
@@ -108,11 +180,10 @@ export default function Dashboard() {
           {/* Header */}
           <motion.div variants={itemVariants} className="mb-10 flex items-end justify-between">
             <div>
-              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
-                <TypingAnimation typeSpeed={50} showCursor={false}>
-                  {`Hello, ${username} 👋`}
-                </TypingAnimation>
-              </h1>
+              <StaggeredText 
+                text={`Hello, ${username} 👋`} 
+                className="text-3xl font-extrabold text-slate-900 tracking-tight mb-2" 
+              />
               <p className="text-slate-500 font-medium">Here's what's happening in your exams today.</p>
             </div>
             <div className="text-sm font-semibold text-slate-400 bg-white/50 px-4 py-2 rounded-full backdrop-blur-sm border border-white/40">
@@ -142,10 +213,16 @@ export default function Dashboard() {
                   </h2>
                 </div>
 
-                <div className="group relative overflow-hidden rounded-3xl bg-white shadow-lg border border-white/20 transition-all hover:shadow-xl">
+                <motion.div 
+                  whileHover={{ 
+                    scale: 1.01, 
+                    transition: { delay: 0, type: "spring", stiffness: 120, damping: 20 } 
+                  }}
+                  className="group relative overflow-hidden rounded-3xl bg-white shadow-lg border border-white/20 transition-all hover:shadow-xl"
+                >
                   {/* Image & Gradient */}
                   <div className="relative h-48 w-full">
-                    <img src={examCover} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" alt="Exam" />
+                    <img src={examCover} className="h-full w-full object-cover transition-transform duration-1000 group-hover:scale-105" alt="Exam" />
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/40 to-transparent" />
 
                     {/* Badges */}
@@ -174,7 +251,6 @@ export default function Dashboard() {
 
                   {/* Action Bar */}
                   <div className="p-5 bg-white flex items-center justify-between">
-                    {/* --- UPDATED: PROFILE ICONS SECTION --- */}
                     <div className="flex items-center -space-x-3">
                       {avatarUrls.map((url, index) => (
                         <img
@@ -188,14 +264,13 @@ export default function Dashboard() {
                         +14
                       </div>
                     </div>
-                    {/* --------------------------------------- */}
                     <Link to="/testingRules">
                       <ShinyButton className="rounded-xl px-6 py-2.5 text-sm shadow-blue-500/20">
                         Enter Exam Lobby
                       </ShinyButton>
                     </Link>
                   </div>
-                </div>
+                </motion.div>
               </motion.div>
 
               {/* Upcoming List */}
@@ -208,7 +283,10 @@ export default function Dashboard() {
                   {upcomingExams.map((exam) => (
                     <motion.div
                       key={exam.code}
-                      whileHover={{ y: -3 }}
+                      whileHover={{ 
+                        y: -3, 
+                        transition: { delay: 0, type: "spring", stiffness: 120, damping: 20 } 
+                      }}
                       className="bg-white/60 backdrop-blur-sm rounded-2xl p-5 border border-white/60 shadow-sm hover:shadow-md transition-all"
                     >
                       <div className="flex justify-between items-start mb-4">
@@ -264,7 +342,6 @@ export default function Dashboard() {
                     Check System
                   </button>
                 </div>
-                {/* Decorative circles */}
                 <div className="absolute top-[-20%] right-[-20%] h-32 w-32 rounded-full bg-white/10 blur-2xl" />
                 <div className="absolute bottom-[-10%] left-[-10%] h-24 w-24 rounded-full bg-purple-500/30 blur-xl" />
               </div>
