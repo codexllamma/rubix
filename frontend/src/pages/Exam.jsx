@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { examData } from "@/data/questions.js";
 import { useLocation } from "react-router-dom";
-
+import { AnimatePresence, motion } from "framer-motion";
 import ExamHeader from "@/components/ExamHeader.jsx";
 import QuestionProgress from "@/components/QuestionProgress.jsx";
 import QuestionCard from "@/components/QuestionCard.jsx";
