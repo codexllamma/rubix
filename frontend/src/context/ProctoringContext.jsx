@@ -193,12 +193,9 @@ export const ProctoringProvider = ({ children }) => {
     peerRef.current?.signal(data.signal);
   } catch (e) {
     console.error("❌ peer.signal failed:", e);
-
-  /* ---------- APPLY INCOMING SIGNAL SAFELY ---------- */
-  
-  
-};
-
+  }
+});
+    }
 };
 
 
