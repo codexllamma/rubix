@@ -200,7 +200,28 @@ const Exam = () => {
 
   /* ---------------- MAIN EXAM UI ---------------- */
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="relative min-h-screen overflow-hidden bg-blue-50">
+ 
+  {/* ===== Ambient Gradient Background ===== */}
+  <div className="pointer-events-none absolute inset-0 -z-10">
+    {/* Top-left glow */}
+    <div className="absolute -top-40 -left-40 h-[600px] w-[600px] rounded-full 
+                    bg-gradient-to-br from-sky-200/60 via-blue-200/40 to-transparent 
+                    blur-3xl" />
+
+    {/* Bottom-right glow */}
+    <div className="absolute bottom-0 right-0 h-[700px] w-[700px] rounded-full 
+                    bg-gradient-to-tr from-cyan-200/50 via-indigo-200/30 to-transparent 
+                    blur-3xl" />
+
+    {/* Soft base wash */}
+    <div className="absolute inset-0 
+                    bg-gradient-to-b from-white/70 via-white/40 to-white/80" />
+  </div>
+
+  {/* EVERYTHING ELSE GOES BELOW — UNCHANGED */}
+
+
       <ExamHeader
         title={examData.title}
         studentId={username} 
@@ -208,7 +229,17 @@ const Exam = () => {
         onFinish={handleFinishExam}
       />
 
-      <main className="flex-1 max-w-7xl mx-auto px-6 py-6 w-full">
+      <main className="
+      max-w-[89rem] mx-auto
+      
+      mt-10
+    flex-1 w-full p-16    bg-white/60
+    backdrop-blur-xl
+    border border-white/30
+    rounded-2xl
+    shadow-[0_20px_60px_-20px_rgba(0,0,0,0.25)]
+  ">
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
           
           {/* LEFT COLUMN: Questions */}
@@ -216,6 +247,7 @@ const Exam = () => {
             <QuestionProgress current={currentQuestion} total={totalQuestions} />
             
             <QuestionCard
+            
               question={currentQuestionData}
               selectedAnswer={answers[currentQuestion]}
               onAnswerSelect={handleAnswerSelect}
