@@ -314,7 +314,26 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
                         except:
                             pass
                     continue
+                
+                if client_id != "proctor" and data.get("type") == "violation":
+                    print(f"🚫 VIOLATION from {client_id}: {data}")
 
+                    # send to proctor like a HIGH RISK audit log
+                    if manager.proctor:
+                        await manager.send_to_target(
+                            "proctor",
+                            {
+                                "student_id": client_id,
+                                "value": data.get("message") or data.get("reason") or "VIOLATION",
+                                "risk": "HIGH",
+                                "snapshot": None,  # no snapshot for tab/FS events
+                            },
+                        )
+                        print("✅ Violation log forwarded to PROCTOR")
+                    else:
+                        print("❌ Proctor not connected, cannot forward violation log")
+
+                    continue
                 # WebRTC signaling
                 if data.get("type") == "signal":
                     target_id = data.get("target_id")
@@ -344,6 +363,11 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
                 t0 = time.time()
                 print(f"⚙️ Processing frame for {client_id} ...")
 
+                # -----------------------------
+# VIOLATIONS: tab switch / fullscreen exit / blur
+# -----------------------------
+
+
                 result = await loop.run_in_executor(
                     executor,
                     process_frame_sync,
@@ -354,6 +378,7 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str):
                 dt = time.time() - t0
                 print(f"✅ Processed frame for {client_id} in {dt:.3f}s | result={bool(result)}")
 
+                  
                 if result:
                     if not manager.proctor:
                         print("❌ Proctor is NOT connected, cannot send logs")
