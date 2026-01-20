@@ -179,7 +179,7 @@ export const ProctoringProvider = ({ children }) => {
   const startFrameLoop = () => {
     stopFrameLoop();
 
-    const intervalMs = 500
+    const intervalMs = 2000
 
     intervalRef.current = setInterval(() => {
       try {
