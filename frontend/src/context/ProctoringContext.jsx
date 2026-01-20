@@ -5,7 +5,6 @@ const ProctoringContext = createContext(null);
 
 export const ProctoringProvider = ({ children }) => {
   const WS_BASE = import.meta.env.VITE_WS_HOST;
-  const hasSignaledRef = useRef(false);
 
   const socketRef = useRef(null);
   const peerRef = useRef(null);
@@ -79,6 +78,7 @@ export const ProctoringProvider = ({ children }) => {
     };
 
     socket.onmessage = (event) => {
+
   let data;
   try {
     data = JSON.parse(event.data);
@@ -86,6 +86,7 @@ export const ProctoringProvider = ({ children }) => {
     console.warn("⚠️ Invalid WS message", event.data);
     return;
   }
+
 
   /* ---------------- STOP LIVE ---------------- */
   if (data.type === "stop_live") {
@@ -104,6 +105,7 @@ export const ProctoringProvider = ({ children }) => {
     console.error("❌ FAIL: No media stream when signal arrived");
     return;
   }
+
   if (!mediaStreamRef.current) {
     console.warn("⚠️ No media stream yet. Start camera before WebRTC.");
     return;
@@ -137,8 +139,23 @@ export const ProctoringProvider = ({ children }) => {
       );
     });
 
+
     peer.on("connect", () => {
       console.log("🟢 WebRTC CONNECTED (Student)");
+    });
+
+
+    peer.on("stream", (stream) => {
+      console.log(`🎥 [stream] Received stream from ${studentId}`, stream);
+      setActiveStreams((prev) => ({ ...prev, [studentId]: stream }));
+    });
+
+    peer.on("track", (track, stream) => {
+      console.log(`🎥 [track] Received track from ${studentId}`, track.kind);
+
+      if (stream) {
+        setActiveStreams((prev) => ({ ...prev, [studentId]: stream }));
+      }
     });
 
     peer.on("close", () => {
@@ -174,16 +191,33 @@ export const ProctoringProvider = ({ children }) => {
 
     peerRef.current?.signal(data.signal);
   } catch (e) {
-    console.error("❌ peer.signal failed:", e);
+    console.error("❌ peer.signal() crashed", e);
+    peerRef.current = peer;
   }
-});
 
+  console.log("✅ Incoming signal type:", data.signal?.type);
+
+  let incomingSignal = data.signal;
+  if (typeof incomingSignal === "string") {
+    try {
+      incomingSignal = JSON.parse(incomingSignal);
+    } catch (e) {
+      console.error("❌ Invalid incoming signal JSON:", e);
+      return;
+    }
+  }
+
+  console.log("✅ Applying signal:", incomingSignal?.type);
+  peerRef.current.signal(incomingSignal);
 }
 
+  } catch {
+    // ignore
+  }
 };
 
 
-
+  };
 
   const sendEvent = (payload) => {
   try {
