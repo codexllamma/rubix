@@ -14,9 +14,15 @@ import { Link, useLocation } from "react-router-dom";
 import examCover from "@/assets/exam-cover.jpg";
 import { ShinyButton } from "@/components/ui/shiny-button";
 import { TypingAnimation } from "@/components/ui/typing-animation";
-import { BackgroundBeams } from "@/components/ui/background-beams";
-import { Button } from "@/components/ui/button";
-import { motion } from "framer-motion"; // Import motion
+import { motion } from "framer-motion";
+
+// --- Sample Avatar Images (Replace these with real URLs in a real app) ---
+const avatarUrls = [
+  "https://i.pravatar.cc/150?img=32",
+  "https://i.pravatar.cc/150?img=41",
+  "https://i.pravatar.cc/150?img=53",
+  "https://i.pravatar.cc/150?img=12",
+];
 
 // --- Enhanced Stat Card ---
 function StatCard({ icon: Icon, label, value, variant = "default" }) {
@@ -24,11 +30,10 @@ function StatCard({ icon: Icon, label, value, variant = "default" }) {
     default: "text-blue-600 bg-blue-50 border-blue-100",
     success: "text-emerald-600 bg-emerald-50 border-emerald-100",
     warning: "text-amber-600 bg-amber-50 border-amber-100",
-  }
+  };
 
   return (
-    
-    <motion.div 
+    <motion.div
       whileHover={{ y: -5 }}
       className="flex items-center gap-5 rounded-2xl bg-white/60 backdrop-blur-md p-6 border border-white/40 shadow-sm hover:shadow-md transition-all"
     >
@@ -40,9 +45,6 @@ function StatCard({ icon: Icon, label, value, variant = "default" }) {
         <p className="text-3xl font-bold text-slate-800 tracking-tight">{value}</p>
       </div>
     </motion.div>
-    
-    
-    
   );
 }
 
@@ -88,7 +90,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-screen bg-[#F3F4F6] overflow-hidden font-sans">
-      {/* Background Blobs for that "Landing Page" feel */}
+      {/* Background Blobs */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-[-10%] left-[-5%] w-[500px] h-[500px] bg-blue-200/40 rounded-full blur-[100px]" />
         <div className="absolute bottom-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200/40 rounded-full blur-[100px]" />
@@ -97,7 +99,7 @@ export default function Dashboard() {
       <DashboardSidebar username={username} />
 
       <main className="flex-1 overflow-y-auto relative z-10">
-        <motion.div 
+        <motion.div
           className="p-8 lg:p-12 max-w-7xl mx-auto"
           variants={containerVariants}
           initial="hidden"
@@ -127,10 +129,10 @@ export default function Dashboard() {
 
           {/* Main Grid */}
           <div className="grid gap-8 lg:grid-cols-3">
-            
+
             {/* Left Column (Exams) */}
             <div className="lg:col-span-2 space-y-8">
-              
+
               {/* Featured Exam */}
               <motion.div variants={itemVariants}>
                 <div className="flex items-center justify-between mb-4">
@@ -145,7 +147,7 @@ export default function Dashboard() {
                   <div className="relative h-48 w-full">
                     <img src={examCover} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" alt="Exam" />
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/40 to-transparent" />
-                    
+
                     {/* Badges */}
                     <div className="absolute top-4 left-4">
                       <span className="inline-block px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs font-bold text-white tracking-wide">
@@ -172,12 +174,21 @@ export default function Dashboard() {
 
                   {/* Action Bar */}
                   <div className="p-5 bg-white flex items-center justify-between">
-                    <div className="flex -space-x-2">
-                      {[1,2,3,4].map(i => (
-                        <div key={i} className="h-8 w-8 rounded-full border-2 border-white bg-slate-200" />
+                    {/* --- UPDATED: PROFILE ICONS SECTION --- */}
+                    <div className="flex items-center -space-x-3">
+                      {avatarUrls.map((url, index) => (
+                        <img
+                          key={index}
+                          src={url}
+                          alt={`Student ${index + 1}`}
+                          className="h-8 w-8 rounded-full border-2 border-white object-cover shadow-sm transition-transform hover:scale-110 hover:z-10"
+                        />
                       ))}
-                      <div className="h-8 w-8 rounded-full border-2 border-white bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">+14</div>
+                      <div className="h-8 w-8 rounded-full border-2 border-white bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500 shadow-sm relative z-0">
+                        +14
+                      </div>
                     </div>
+                    {/* --------------------------------------- */}
                     <Link to="/testingRules">
                       <ShinyButton className="rounded-xl px-6 py-2.5 text-sm shadow-blue-500/20">
                         Enter Exam Lobby
@@ -195,7 +206,7 @@ export default function Dashboard() {
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {upcomingExams.map((exam) => (
-                    <motion.div 
+                    <motion.div
                       key={exam.code}
                       whileHover={{ y: -3 }}
                       className="bg-white/60 backdrop-blur-sm rounded-2xl p-5 border border-white/60 shadow-sm hover:shadow-md transition-all"
@@ -210,7 +221,7 @@ export default function Dashboard() {
                       </div>
                       <h4 className="font-bold text-slate-800 text-lg leading-tight mb-1">{exam.name}</h4>
                       <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">{exam.code} • {exam.category}</p>
-                      
+
                       <div className="flex items-center justify-between pt-4 border-t border-slate-100">
                         <span className="text-xs font-semibold text-slate-500">{exam.date}</span>
                         <Link to="/testingRules" className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1">
@@ -225,14 +236,14 @@ export default function Dashboard() {
 
             {/* Right Column (Sidebar Widgets) */}
             <motion.div variants={itemVariants} className="space-y-6">
-              
+
               {/* Activity Card */}
               <div className="bg-white/70 backdrop-blur-xl rounded-3xl p-6 border border-white/50 shadow-sm">
                 <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-6">Recent Activity</h3>
                 <div className="space-y-2 relative">
                   {/* Vertical Line */}
                   <div className="absolute left-[17px] top-2 bottom-4 w-0.5 bg-slate-200" />
-                  
+
                   <ActivityItem icon={CheckCircle2} iconBg="bg-emerald-500" title="Math Final Graded" subtitle="Score: 98/100" />
                   <ActivityItem icon={Users} iconBg="bg-blue-500" title="Study Group" subtitle="Joined 'CS401 Prep'" />
                   <ActivityItem icon={FileText} iconBg="bg-amber-500" title="Syllabus Update" subtitle="Physics 202" />
