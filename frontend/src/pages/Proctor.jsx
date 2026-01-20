@@ -14,7 +14,29 @@ import {
   Eye,
 } from "lucide-react";
 
+const LiveVideo = ({ stream }) => {
+  const vRef = useRef(null);
+
+  useEffect(() => {
+    if (vRef.current && stream) {
+      vRef.current.srcObject = stream;
+    }
+  }, [stream]);
+
+  return (
+    <video
+      ref={vRef}
+      autoPlay
+      playsInline
+      muted
+      className="w-full h-auto bg-black"
+    />
+  );
+};
+
 const Proctor = () => {
+ 
+
   const [isConnected, setIsConnected] = useState(false);
 
   // ✅ logs grouped per student
@@ -30,7 +52,8 @@ const Proctor = () => {
   const [activeStreams, setActiveStreams] = useState({}); 
 
   const socketRef = useRef(null);
-  const peersRef = useRef({}); 
+  const peersRef = useRef({}); // { [studentId]: Peer }
+  const [livePeers, setLivePeers] = useState({}); // { [studentId]: true/false }
 
   const WS_BASE = import.meta.env.VITE_WS_HOST;
   const lastLogRef = useRef({});
@@ -51,78 +74,136 @@ const Proctor = () => {
     "gaze": 0.05,       // 5% drop
     "talking": 0.10,    // 10% drop
   };
+const stopLiveFeed = (studentId) => {
+  // ✅ update UI immediately FIRST
+  setLivePeers((prev) => {
+    const copy = { ...prev };
+    delete copy[studentId];
+    return copy;
+  });
+
+  setActiveStreams((prev) => {
+    const copy = { ...prev };
+    delete copy[studentId];
+    return copy;
+  });
+
+  const peer = peersRef.current[studentId];
+  if (peer) {
+    try { peer.destroy(); } catch {}
+    delete peersRef.current[studentId];
+  }
+
+  if (socketRef.current?.readyState === WebSocket.OPEN) {
+    socketRef.current.send(JSON.stringify({ type: "stop_live", target_id: studentId }));
+  }
+};
+
+
+const toggleLiveFeed = (studentId) => {
+  
+
+  if (!studentId) return;
+
+  if (livePeers[studentId]) {
+    stopLiveFeed(studentId);
+  } else {
+    startLiveFeed(studentId);
+  }
+};
+
 
   const startLiveFeed = (studentId) => {
-    if (!studentId) return;
+  if (!studentId) return;
 
-    if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
-      console.warn("❌ Proctor WS not open yet, cannot request live feed");
-      return;
+  console.log("🟡 startLiveFeed called with:", studentId);
+  console.log("🟡 BEFORE setLivePeers livePeers:", livePeers);
+
+  setLivePeers((prev) => {
+    const next = { ...prev, [studentId]: true };
+    console.log("✅ AFTER setLivePeers next:", next);
+    return next;
+  });
+
+  if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
+    console.warn("❌ Proctor WS not open yet, cannot request live feed");
+    return;
+  }
+
+  if (peersRef.current[studentId]) {
+    console.log("⚠️ Already streaming:", studentId);
+    return;
+  }
+
+  console.log(`📡 Initiating WebRTC call to ${studentId}`);
+
+  const peer = new Peer({
+    initiator: true,
+    trickle: false,
+    config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] },
+  });
+
+  peer._pc.addTransceiver("video", { direction: "recvonly" });
+  peer._pc.addTransceiver("audio", { direction: "recvonly" });
+
+  peer.on("connect", () => {
+    console.log("🟢 WebRTC CONNECTED (Proctor)", studentId);
+  });
+
+  peer.on("signal", (signal) => {
+    console.log("📤 Proctor SIGNAL:", signal.type);
+
+    if (socketRef.current?.readyState === WebSocket.OPEN) {
+      socketRef.current.send(
+        JSON.stringify({
+          type: "signal",
+          target_id: studentId,
+          signal,
+        })
+      );
     }
+  });
 
-    if (peersRef.current[studentId]) {
-      console.log("⚠️ Already streaming:", studentId);
-      return;
-    }
+  peer.on("track", (track, stream) => {
+    console.log("🎥✅ PROCTOR GOT TRACK:", studentId, track.kind);
 
-    console.log(`📡 Initiating WebRTC call to ${studentId}`);
+    setActiveStreams((prev) => ({
+      ...prev,
+      [studentId]: stream,
+    }));
+  });
 
-    const peer = new Peer({
-      initiator: true,
-      trickle: false,
-      config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] },
-    });
+  peer.on("stream", (stream) => {
+    console.log("🎥✅ PROCTOR GOT STREAM:", studentId);
 
-    peer.on("signal", (signal) => {
-      if (socketRef.current?.readyState === WebSocket.OPEN) {
-        socketRef.current.send(
-          JSON.stringify({
-            type: "signal",
-            target_id: studentId,
-            signal,
-          })
-        );
-      }
-    });
+    setActiveStreams((prev) => ({
+      ...prev,
+      [studentId]: stream,
+    }));
+  });
 
-    peer.on("stream", (stream) => {
-      console.log(`🎥 Received stream from ${studentId}`);
-      setActiveStreams((prev) => ({ ...prev, [studentId]: stream }));
-    });
+  peer.on("close", () => {
+    console.log(`🧹 Peer closed for ${studentId}`);
 
-    peer.on("close", () => {
-      console.log(`🧹 Peer closed for ${studentId}`);
-      setActiveStreams((prev) => {
-        const copy = { ...prev };
-        delete copy[studentId];
-        return copy;
-      });
-      delete peersRef.current[studentId];
-    });
-
-    peer.on("error", (err) => console.error("❌ Peer error:", err));
-
-    peersRef.current[studentId] = peer;
-  };
-
-  const clearStudentLogs = (studentId) => {
-    setLogsByStudent((prev) => {
-      lastLogRef.current = {};
+    setActiveStreams((prev) => {
       const copy = { ...prev };
       delete copy[studentId];
       return copy;
     });
 
-    setStudents((prev) => {
+    setLivePeers((prev) => {
       const copy = { ...prev };
       delete copy[studentId];
       return copy;
     });
 
-    if (selectedStudentId === studentId) {
-      setSelectedStudentId(null);
-    }
-  };
+    delete peersRef.current[studentId];
+  });
+
+  peer.on("error", (err) => console.error("❌ Peer error:", err));
+
+  peersRef.current[studentId] = peer;
+};
 
   const clearAllLogs = () => {
     lastLogRef.current = {};
@@ -345,7 +426,7 @@ const Proctor = () => {
               const isSelected = sid === selectedStudentId;
               const currentScore = s?.score ?? 1;
               const scorePercent = Math.round(currentScore * 100);
-              
+              const isLive = !!livePeers[sid];
               // 🎨 Determine Colors and Labels based on Trust % Ranges
               let riskLabel = "LOW RISK";
               let riskBg = "bg-emerald-50";
@@ -430,12 +511,16 @@ const Proctor = () => {
                     </button>
 
                     <button
-                      onClick={() => startLiveFeed(sid)}
-                      className="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center gap-2"
-                    >
-                      <Video className="h-4 w-4" />
-                      Monitor Live
-                    </button>
+  onClick={() => toggleLiveFeed(sid)}
+  
+  className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-2 ${
+    isLive ? "bg-slate-900 hover:bg-slate-800 text-white" : "bg-indigo-600 hover:bg-indigo-700 text-white"
+  }`}
+>
+  <Video className="h-4 w-4" />
+  {isLive ? "Stop Monitoring" : "Monitor Live"}
+</button>
+
 
                     <button
                       onClick={() => clearStudentLogs(sid)}
@@ -448,17 +533,11 @@ const Proctor = () => {
 
                   {/* Live stream preview if active */}
                   {activeStreams[sid] && (
-                    <div className="mt-4 rounded-xl overflow-hidden border border-indigo-200">
-                      <video
-                        autoPlay
-                        playsInline
-                        ref={(el) => {
-                          if (el) el.srcObject = activeStreams[sid];
-                        }}
-                        className="w-full h-auto bg-black"
-                      />
-                    </div>
-                  )}
+                  <div className="mt-4 rounded-xl overflow-hidden border border-indigo-200">
+                    <LiveVideo stream={activeStreams[sid]} />
+                  </div>
+                )}
+
                 </div>
               );
             })}
