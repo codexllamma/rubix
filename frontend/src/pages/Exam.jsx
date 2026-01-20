@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { examData } from "@/data/questions.js";
+import { useLocation } from "react-router-dom"; 
 
 import ExamHeader from "@/components/ExamHeader.jsx";
 import QuestionProgress from "@/components/QuestionProgress.jsx";
@@ -19,34 +20,89 @@ import {
 } from "@/components/ui/alert-dialog.jsx";
 
 const Exam = () => {
+  const location = useLocation();
+  const username = location.state?.username || "Student"; 
+
   const [currentQuestion, setCurrentQuestion] = useState(1);
   const [answers, setAnswers] = useState({});
   const [flaggedQuestions, setFlaggedQuestions] = useState(new Set());
   const [timeRemaining, setTimeRemaining] = useState(examData.duration);
   const [showFinishDialog, setShowFinishDialog] = useState(false);
   const [examFinished, setExamFinished] = useState(false);
+  
+  // --- Proctoring State ---
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const socketRef = useRef(null);
+  const [connectionStatus, setConnectionStatus] = useState("Connecting...");
+  const [violationCount, setViolationCount] = useState(0);
 
   const totalQuestions = examData.questions.length;
   const currentQuestionData = examData.questions[currentQuestion - 1];
-  const answeredQuestions = new Set(
-    Object.keys(answers).map(Number)
-  );
+  const answeredQuestions = new Set(Object.keys(answers).map(Number));
 
-  /* ---------------- ENTER FULLSCREEN ON PAGE LOAD ---------------- */
+  /* ---------------- PROCTORING SETUP ---------------- */
+  useEffect(() => {
+    // 1. Camera Setup
+    navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })
+      .then((stream) => {
+        if (videoRef.current) videoRef.current.srcObject = stream;
+      })
+      .catch((err) => setConnectionStatus("Camera Error"));
+
+    // 2. WebSocket Setup
+    const socket = new WebSocket("ws://127.0.0.1:8000/ws/STUDENT_01");
+    socketRef.current = socket;
+
+    socket.onopen = () => setConnectionStatus("Monitored");
+    socket.onclose = () => setConnectionStatus("Disconnected");
+
+    // 3. Frame Sender Loop
+    const interval = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN && videoRef.current) {
+        const canvas = canvasRef.current;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(videoRef.current, 0, 0, 320, 240);
+        canvas.toBlob((blob) => blob && socket.send(blob), "image/jpeg", 0.3);
+      }
+    }, 200);
+
+    return () => {
+      clearInterval(interval);
+      socket.close();
+      if (videoRef.current?.srcObject) {
+        videoRef.current.srcObject.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  /* ---------------- ANTI-CHEATING (TAB SWITCH) ---------------- */
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        setViolationCount((prev) => prev + 1);
+        if (socketRef.current?.readyState === WebSocket.OPEN) {
+             // Optional: Send violation logic here
+        }
+        alert("WARNING: You left the exam tab! This has been recorded.");
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, []);
+
+  /* ---------------- ENTER FULLSCREEN ON LOAD ---------------- */
   useEffect(() => {
     const elem = document.documentElement;
-
     if (!document.fullscreenElement && elem.requestFullscreen) {
-      elem.requestFullscreen().catch(() => {
-        // silently fail if browser blocks it
-      });
+      elem.requestFullscreen().catch(() => {});
     }
   }, []);
 
   /* ---------------- TIMER ---------------- */
   useEffect(() => {
     if (examFinished) return;
-
     const timer = setInterval(() => {
       setTimeRemaining((prev) => {
         if (prev <= 1) {
@@ -56,25 +112,16 @@ const Exam = () => {
         return prev - 1;
       });
     }, 1000);
-
     return () => clearInterval(timer);
   }, [examFinished]);
 
   /* ---------------- HANDLERS ---------------- */
-  const handleAnswerSelect = useCallback(
-    (answer) => {
-      setAnswers((prev) => ({
-        ...prev,
-        [currentQuestion]: answer,
-      }));
-    },
-    [currentQuestion]
-  );
+  const handleAnswerSelect = useCallback((answer) => {
+    setAnswers((prev) => ({ ...prev, [currentQuestion]: answer }));
+  }, [currentQuestion]);
 
   const handlePrevious = useCallback(() => {
-    if (currentQuestion > 1) {
-      setCurrentQuestion((prev) => prev - 1);
-    }
+    if (currentQuestion > 1) setCurrentQuestion((prev) => prev - 1);
   }, [currentQuestion]);
 
   const handleNext = useCallback(() => {
@@ -88,9 +135,7 @@ const Exam = () => {
   const handleFlag = useCallback(() => {
     setFlaggedQuestions((prev) => {
       const newSet = new Set(prev);
-      newSet.has(currentQuestion)
-        ? newSet.delete(currentQuestion)
-        : newSet.add(currentQuestion);
+      newSet.has(currentQuestion) ? newSet.delete(currentQuestion) : newSet.add(currentQuestion);
       return newSet;
     });
   }, [currentQuestion]);
@@ -99,9 +144,7 @@ const Exam = () => {
     setCurrentQuestion(q);
   }, []);
 
-  const handleFinishExam = useCallback(() => {
-    setShowFinishDialog(true);
-  }, []);
+  const handleFinishExam = useCallback(() => setShowFinishDialog(true), []);
 
   const confirmFinish = useCallback(() => {
     setExamFinished(true);
@@ -110,26 +153,21 @@ const Exam = () => {
 
   /* ---------------- RESULT SCREEN ---------------- */
   if (examFinished) {
-    const score = Object.entries(answers).reduce(
-      (acc, [qNum, ans]) => {
-        const question =
-          examData.questions[Number(qNum) - 1];
-        return ans === question.correctAnswer
-          ? acc + question.positivePoints
-          : acc - question.negativePoints;
-      },
-      0
-    );
+    const score = Object.entries(answers).reduce((acc, [qNum, ans]) => {
+      const question = examData.questions[Number(qNum) - 1];
+      return ans === question.correctAnswer
+        ? acc + question.positivePoints
+        : acc - question.negativePoints;
+    }, 0);
 
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="bg-card p-8 rounded-2xl shadow-lg text-center max-w-md">
-          <h1 className="text-2xl font-bold text-foreground mb-4">
-            Exam Completed
-          </h1>
-          <p className="text-xl font-semibold text-primary">
-            Score: {score.toFixed(1)} points
-          </p>
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <div className="bg-card p-8 rounded-2xl shadow-lg text-center max-w-md w-full border border-border">
+          <h1 className="text-2xl font-bold text-foreground mb-4">Exam Completed</h1>
+          <p className="text-xl font-semibold text-primary mb-2">Score: {score.toFixed(1)}</p>
+          <div className="bg-red-50 text-red-600 px-4 py-2 rounded-lg text-sm font-medium">
+            Recorded Violations: {violationCount}
+          </div>
         </div>
       </div>
     );
@@ -137,22 +175,21 @@ const Exam = () => {
 
   /* ---------------- MAIN EXAM UI ---------------- */
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background flex flex-col">
       <ExamHeader
         title={examData.title}
-        studentId={examData.studentId}
+        studentId={username} 
         timeRemaining={timeRemaining}
         onFinish={handleFinishExam}
       />
 
-      <main className="max-w-7xl mx-auto px-6 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2">
-            <QuestionProgress
-              current={currentQuestion}
-              total={totalQuestions}
-            />
-
+      <main className="flex-1 max-w-7xl mx-auto px-6 py-6 w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
+          
+          {/* LEFT COLUMN: Questions */}
+          <div className="lg:col-span-2 space-y-6">
+            <QuestionProgress current={currentQuestion} total={totalQuestions} />
+            
             <QuestionCard
               question={currentQuestionData}
               selectedAnswer={answers[currentQuestion]}
@@ -169,40 +206,45 @@ const Exam = () => {
             />
           </div>
 
-          <QuestionNavigator
-            totalQuestions={totalQuestions}
-            currentQuestion={currentQuestion}
-            answeredQuestions={answeredQuestions}
-            flaggedQuestions={flaggedQuestions}
-            onQuestionSelect={handleQuestionSelect}
-          />
+          {/* RIGHT COLUMN: Navigator */}
+          <div className="space-y-6">
+            
+            {/* HIDDEN PROCTORING ELEMENTS: 
+                These elements are hidden from the UI using 'hidden' class 
+                but remain in the DOM so the logic (ref) continues to work.
+            */}
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              className="hidden" 
+            />
+            <canvas ref={canvasRef} width="320" height="240" className="hidden" />
+
+            {/* QUESTION NAVIGATOR */}
+            <QuestionNavigator
+              totalQuestions={totalQuestions}
+              currentQuestion={currentQuestion}
+              answeredQuestions={answeredQuestions}
+              flaggedQuestions={flaggedQuestions}
+              onQuestionSelect={handleQuestionSelect}
+            />
+          </div>
         </div>
       </main>
 
-      <AlertDialog
-        open={showFinishDialog}
-        onOpenChange={setShowFinishDialog}
-      >
+      <AlertDialog open={showFinishDialog} onOpenChange={setShowFinishDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              Finish Exam?
-            </AlertDialogTitle>
+            <AlertDialogTitle>Finish Exam?</AlertDialogTitle>
             <AlertDialogDescription>
-              You have answered{" "}
-              {Object.keys(answers).length} out of{" "}
-              {totalQuestions} questions.
+              You have answered {Object.keys(answers).length} out of {totalQuestions} questions.
             </AlertDialogDescription>
           </AlertDialogHeader>
-
           <AlertDialogFooter>
-            <AlertDialogCancel>
-              Continue Exam
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmFinish}
-              className="bg-destructive hover:bg-destructive/90"
-            >
+            <AlertDialogCancel>Continue Exam</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmFinish} className="bg-destructive hover:bg-destructive/90">
               Submit Exam
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -213,4 +255,3 @@ const Exam = () => {
 };
 
 export default Exam;
-

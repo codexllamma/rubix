@@ -3,301 +3,259 @@ import {
   AlertTriangle,
   Clock,
   TrendingUp,
-  ArrowRight,
   Calendar,
   Users,
-  Video,
-  Mic,
-  Shield,
   Lightbulb,
+  ArrowRight,
+  FileText,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { DashboardSidebar } from "@/components/DashboardSidebar";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import examCover from "@/assets/exam-cover.jpg";
 import { ShinyButton } from "@/components/ui/shiny-button";
 import { TypingAnimation } from "@/components/ui/typing-animation";
+import { motion } from "framer-motion"; // Import motion
 
-
+// --- Enhanced Stat Card ---
 function StatCard({ icon: Icon, label, value, variant = "default" }) {
-  const iconColors = {
-    default: "text-primary bg-primary/10",
-    success: "text-success bg-success/10",
-    warning: "text-warning bg-warning/10",
+  const styles = {
+    default: "text-blue-600 bg-blue-50 border-blue-100",
+    success: "text-emerald-600 bg-emerald-50 border-emerald-100",
+    warning: "text-amber-600 bg-amber-50 border-amber-100",
   };
 
   return (
-    <div className="flex items-center gap-4 rounded-xl bg-card p-5 shadow-card border border-primary/30">
-      <div
-        className={`flex h-10 w-10 items-center justify-center rounded-full ${iconColors[variant]}`}
-      >
-        <Icon className="h-5 w-5" />
+    <motion.div 
+      whileHover={{ y: -5 }}
+      className="flex items-center gap-5 rounded-2xl bg-white/60 backdrop-blur-md p-6 border border-white/40 shadow-sm hover:shadow-md transition-all"
+    >
+      <div className={`flex h-12 w-12 items-center justify-center rounded-xl border ${styles[variant]}`}>
+        <Icon className="h-6 w-6" />
       </div>
       <div>
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          {label}
-        </p>
-        <p className="text-2xl font-bold text-foreground">{value}</p>
+        <p className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-1">{label}</p>
+        <p className="text-3xl font-bold text-slate-800 tracking-tight">{value}</p>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
-
+// --- Enhanced Activity Item ---
 function ActivityItem({ title, subtitle, icon: Icon, iconBg }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3">
-      <div className={`flex h-8 w-8 items-center justify-center rounded-full ${iconBg}`}>
-        <Icon className="h-4 w-4 text-primary-foreground" />
+    <div className="flex items-start gap-4 p-4 rounded-2xl hover:bg-white/50 transition-colors border border-transparent hover:border-white/40">
+      <div className={`mt-1 flex h-9 w-9 items-center justify-center rounded-full shadow-sm ${iconBg} text-white`}>
+        <Icon className="h-4 w-4" />
       </div>
       <div>
-        <p className="text-leg font-medium text-foreground">{title}</p>
-        <p className="text-sm text-muted-foreground">{subtitle}</p>
+        <p className="text-sm font-semibold text-slate-800">{title}</p>
+        <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
       </div>
     </div>
   );
 }
 
-
-
 export default function Dashboard() {
+  const location = useLocation();
+  const username = location.state?.username || "Student";
+
+  // Animation Variants
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: {
+      opacity: 1,
+      transition: { staggerChildren: 0.1 }
+    }
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 20 },
+    show: { opacity: 1, y: 0 }
+  };
+
   const upcomingExams = [
-    {
-      code: "MAT301",
-      name: "Linear Algebra",
-      category: "MATHEMATICS",
-      date: "Tomorrow, 9:00 AM",
-      duration: "90 min",
-      students: 24,
-      startsIn: "18h",
-    },
-    {
-      code: "PHY202",
-      name: "Quantum Mechanics",
-      category: "PHYSICS",
-      date: "Wed, 2:00 PM",
-      duration: "120 min",
-      students: 31,
-      startsIn: "2d",
-    },
-    {
-      code: "ENG401",
-      name: "Technical Writing",
-      category: "ENGLISH",
-      date: "Thu, 10:30 AM",
-      duration: "60 min",
-      students: 18,
-      startsIn: "3d",
-    },
-    {
-      code: "CS450",
-      name: "Machine Learning",
-      category: "COMPUTER SCIENCE",
-      date: "Fri, 1:00 PM",
-      duration: "150 min",
-      students: 27,
-      startsIn: "4d",
-    },
+    { code: "MAT301", name: "Linear Algebra", category: "MATHEMATICS", date: "Tomorrow, 9:00 AM", duration: "90 min", students: 24, startsIn: "18h", color: "bg-blue-500" },
+    { code: "PHY202", name: "Quantum Mechanics", category: "PHYSICS", date: "Wed, 2:00 PM", duration: "120 min", students: 31, startsIn: "2d", color: "bg-purple-500" },
+    { code: "ENG401", name: "Technical Writing", category: "ENGLISH", date: "Thu, 10:30 AM", duration: "60 min", students: 18, startsIn: "3d", color: "bg-pink-500" },
+    { code: "CS450", name: "Machine Learning", category: "COMP SCI", date: "Fri, 1:00 PM", duration: "150 min", students: 27, startsIn: "4d", color: "bg-orange-500" },
   ];
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
-      <DashboardSidebar />
+    <div className="flex h-screen bg-[#F3F4F6] overflow-hidden font-sans">
+      {/* Background Blobs for that "Landing Page" feel */}
+      <div className="fixed inset-0 pointer-events-none">
+        <div className="absolute top-[-10%] left-[-5%] w-[500px] h-[500px] bg-blue-200/40 rounded-full blur-[100px]" />
+        <div className="absolute bottom-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200/40 rounded-full blur-[100px]" />
+      </div>
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-6 lg:p-8">
+      <DashboardSidebar username={username} />
 
-          
-          <div className="mb-8">
-            <h1 className="text-2xl font-bold text-foreground">
-              <TypingAnimation typeSpeed={90} loop={true}>
-                Welcome back, Alex 👋
-              </TypingAnimation>
-            </h1>
-            <p className="text-muted-foreground">
-              Review your upcoming schedule and system status.
-            </p>
-          </div>
+      <main className="flex-1 overflow-y-auto relative z-10">
+        <motion.div 
+          className="p-8 lg:p-12 max-w-7xl mx-auto"
+          variants={containerVariants}
+          initial="hidden"
+          animate="show"
+        >
+          {/* Header */}
+          <motion.div variants={itemVariants} className="mb-10 flex items-end justify-between">
+            <div>
+              <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight mb-2">
+                <TypingAnimation typeSpeed={50} showCursor={false}>
+                  {`Hello, ${username} 👋`}
+                </TypingAnimation>
+              </h1>
+              <p className="text-slate-500 font-medium">Here's what's happening in your exams today.</p>
+            </div>
+            <div className="text-sm font-semibold text-slate-400 bg-white/50 px-4 py-2 rounded-full backdrop-blur-sm border border-white/40">
+              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+            </div>
+          </motion.div>
 
-          {/* Stats */}
-          <div className="mb-8 grid gap-4 sm:grid-cols-3">
-            <StatCard icon={CheckCircle2} label="Exams Completed" value="12" variant="success" />
-            <StatCard icon={TrendingUp} label="Average Score" value="88.4%" />
-            <StatCard icon={AlertTriangle} label="Pending Exams" value="01" variant="warning" />
-          </div>
+          {/* Stats Row */}
+          <motion.div variants={itemVariants} className="mb-10 grid gap-6 sm:grid-cols-3">
+            <StatCard icon={CheckCircle2} label="Completed" value="12" variant="success" />
+            <StatCard icon={TrendingUp} label="Average Score" value="88.4%" variant="default" />
+            <StatCard icon={AlertTriangle} label="Pending" value="01" variant="warning" />
+          </motion.div>
 
-          <div className="grid gap-6 lg:grid-cols-3">
+          {/* Main Grid */}
+          <div className="grid gap-8 lg:grid-cols-3">
+            
+            {/* Left Column (Exams) */}
+            <div className="lg:col-span-2 space-y-8">
+              
+              {/* Featured Exam */}
+              <motion.div variants={itemVariants}>
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800">
+                    <Calendar className="h-5 w-5 text-blue-500" />
+                    Next Up
+                  </h2>
+                </div>
 
-            {/* LEFT COLUMN */}
-            <div className="lg:col-span-2 space-y-6">
-              {/* Upcoming Exam Heading */}
-<div className="flex items-center justify-between">
-  <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-    <Calendar className="h-5 w-5 text-primary" />
-    Upcoming Exam
-  </h2>
-
-  <button className="text-sm font-medium text-primary hover:underline">
-    View Schedule
-  </button>
-</div>
-
-              {/* MAIN UPCOMING EXAM */}
-              <div className="overflow-hidden rounded-xl bg-card shadow-card">
-                <div className="relative">
-                  <img src={examCover} className="h-36 w-full object-cover" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-
-
-                  <div className="absolute left-4 top-4">
-                    <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-                      COMPUTER SCIENCE
-                    </span>
-                  </div>
-
-                  <div className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-success/90 px-3 py-1">
-                    <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-success-foreground" />
-                    <span className="text-xs font-medium text-success-foreground">
-                      Starts in 45m
-                    </span>
-                  </div>
-
-                  <div className="absolute bottom-4 left-4 right-4">
-                    <h3 className="text-xl font-bold text-primary-foreground">
-                      Advanced Algorithms
-                    </h3>
-                    <div className="mt-1 flex items-center gap-4 text-sm text-primary-foreground/80">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="h-3.5 w-3.5" />
-                        CS401 • 120 Minutes
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" />
-                        Today, 11:30 AM
+                <div className="group relative overflow-hidden rounded-3xl bg-white shadow-lg border border-white/20 transition-all hover:shadow-xl">
+                  {/* Image & Gradient */}
+                  <div className="relative h-48 w-full">
+                    <img src={examCover} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" alt="Exam" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-slate-900/40 to-transparent" />
+                    
+                    {/* Badges */}
+                    <div className="absolute top-4 left-4">
+                      <span className="inline-block px-3 py-1 rounded-full bg-white/20 backdrop-blur-md border border-white/30 text-xs font-bold text-white tracking-wide">
+                        COMPUTER SCIENCE
                       </span>
                     </div>
+                    <div className="absolute top-4 right-4 flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/90 backdrop-blur-sm text-xs font-bold text-white shadow-lg">
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                      </span>
+                      Starting in 45m
+                    </div>
+
+                    {/* Title Content */}
+                    <div className="absolute bottom-5 left-5 right-5">
+                      <h3 className="text-2xl font-bold text-white mb-2">Advanced Algorithms</h3>
+                      <div className="flex items-center gap-4 text-sm text-slate-300 font-medium">
+                        <span className="flex items-center gap-1.5"><Calendar className="h-4 w-4" /> CS401</span>
+                        <span className="flex items-center gap-1.5"><Clock className="h-4 w-4" /> 120 Mins</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Action Bar */}
+                  <div className="p-5 bg-white flex items-center justify-between">
+                    <div className="flex -space-x-2">
+                      {[1,2,3,4].map(i => (
+                        <div key={i} className="h-8 w-8 rounded-full border-2 border-white bg-slate-200" />
+                      ))}
+                      <div className="h-8 w-8 rounded-full border-2 border-white bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-500">+14</div>
+                    </div>
+                    <Link to="/testingRules">
+                      <ShinyButton className="rounded-xl px-6 py-2.5 text-sm shadow-blue-500/20">
+                        Enter Exam Lobby
+                      </ShinyButton>
+                    </Link>
                   </div>
                 </div>
+              </motion.div>
 
-                <div className="flex items-center justify-between p-4">
-                  <span className="text-sm text-muted-foreground">
-                    <strong className="text-foreground text-lg">18</strong> students active
-                  </span>
-                  <Link to="t/testingRules">
-                    <ShinyButton
-  className="
-    inline-flex
-    items-center
-    gap-2
-    h-9
-    min-h-0
-    px-4
-    py-0
-    text-sm
-    leading-none
-  "
->
-
-                      Take Exam
-                      
-                    </ShinyButton>
-                  </Link>
-                </div>
-              </div>
-
-              
-              <div>
-                <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-foreground">
-                  <Clock className="h-5 w-5 text-primary" />
-                  More Upcoming Exams
+              {/* Upcoming List */}
+              <motion.div variants={itemVariants}>
+                <h2 className="flex items-center gap-2 text-lg font-bold text-slate-800 mb-4">
+                  <Clock className="h-5 w-5 text-blue-500" />
+                  Upcoming
                 </h2>
-
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {upcomingExams.map((exam) => (
-                    <div key={exam.code} className="overflow-hidden rounded-xl bg-card shadow-card">
-                      <div className="relative">
-                        <img src={examCover} className="h-32 w-full object-cover" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-
-                        <div className="absolute left-4 top-4">
-                          <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-                            {exam.category}
-                          </span>
+                    <motion.div 
+                      key={exam.code}
+                      whileHover={{ y: -3 }}
+                      className="bg-white/60 backdrop-blur-sm rounded-2xl p-5 border border-white/60 shadow-sm hover:shadow-md transition-all"
+                    >
+                      <div className="flex justify-between items-start mb-4">
+                        <div className={`h-10 w-10 rounded-xl ${exam.color} bg-opacity-10 flex items-center justify-center text-lg`}>
+                          🚀
                         </div>
-
-                        <div className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-success/90 px-3 py-1">
-                          <div className="h-1.5 w-1.5 animate-pulse rounded-full bg-success-foreground" />
-                          <span className="text-xs font-medium text-success-foreground">
-                            Starts in {exam.startsIn}
-                          </span>
-                        </div>
-
-                        <div className="absolute bottom-4 left-4 right-4">
-                          <h3 className="text-xl font-bold text-primary-foreground">
-                            {exam.name}
-                          </h3>
-                          <div className="mt-1 flex items-center gap-4 text-sm text-primary-foreground/80">
-                            <span className="flex items-center gap-1">
-                              <Calendar className="h-3.5 w-3.5" />
-                              {exam.code} • {exam.duration}
-                            </span>
-                            <span className="flex items-center gap-1">
-                              <Clock className="h-3.5 w-3.5" />
-                              {exam.date}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between p-4">
-                        <span className="text-sm text-muted-foreground">
-                          <strong className="text-foreground text-lg">{exam.students}</strong> students active
+                        <span className="text-xs font-bold bg-slate-100 text-slate-500 px-2 py-1 rounded-md">
+                          {exam.startsIn}
                         </span>
-                        <Link to="/testingRules">
-                          <ShinyButton className="flex items-center gap-2 h-9 px-4 py-0 text-sm w-15">
-
-                            Take Exam
-                            
-                          </ShinyButton>
+                      </div>
+                      <h4 className="font-bold text-slate-800 text-lg leading-tight mb-1">{exam.name}</h4>
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">{exam.code} • {exam.category}</p>
+                      
+                      <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                        <span className="text-xs font-semibold text-slate-500">{exam.date}</span>
+                        <Link to="/testingRules" className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1">
+                          Details <ArrowRight className="h-3 w-3" />
                         </Link>
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
-              </div>
+              </motion.div>
             </div>
 
-            
-            <div className="space-y-6">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-foreground">
-                Activity Log
-              </h3>
-
-              <ActivityItem
-                icon={CheckCircle2}
-                iconBg="bg-success"
-                title="Mathematics Final Graded"
-                subtitle="Achieved 98/100 • 3h ago"
-              />
-              <ActivityItem
-                icon={Users}
-                iconBg="bg-primary"
-                title="CS401 Study Pack"
-                subtitle="Materials updated • 5h ago"
-              />
-
-              <div className="rounded-xl gradient-exam p-4">
-                <div className="flex gap-3">
-                  <Lightbulb className="h-5 w-5 text-primary-foreground" />
-                  <p className="text-xs text-primary-foreground/80">
-                    Join the virtual lobby 15 minutes before your exam starts.
-                  </p>
+            {/* Right Column (Sidebar Widgets) */}
+            <motion.div variants={itemVariants} className="space-y-6">
+              
+              {/* Activity Card */}
+              <div className="bg-white/70 backdrop-blur-xl rounded-3xl p-6 border border-white/50 shadow-sm">
+                <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-6">Recent Activity</h3>
+                <div className="space-y-2 relative">
+                  {/* Vertical Line */}
+                  <div className="absolute left-[17px] top-2 bottom-4 w-0.5 bg-slate-200" />
+                  
+                  <ActivityItem icon={CheckCircle2} iconBg="bg-emerald-500" title="Math Final Graded" subtitle="Score: 98/100" />
+                  <ActivityItem icon={Users} iconBg="bg-blue-500" title="Study Group" subtitle="Joined 'CS401 Prep'" />
+                  <ActivityItem icon={FileText} iconBg="bg-amber-500" title="Syllabus Update" subtitle="Physics 202" />
                 </div>
               </div>
-            </div>
+
+              {/* Tip Card */}
+              <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 to-purple-700 p-6 text-white shadow-xl shadow-indigo-500/20">
+                <div className="relative z-10">
+                  <div className="h-10 w-10 rounded-full bg-white/20 flex items-center justify-center mb-4 backdrop-blur-sm">
+                    <Lightbulb className="h-5 w-5 text-yellow-300" />
+                  </div>
+                  <h3 className="font-bold text-lg mb-2">Pro Tip</h3>
+                  <p className="text-indigo-100 text-sm leading-relaxed mb-4">
+                    Ensure your camera permissions are enabled 15 minutes before the exam starts to avoid delays.
+                  </p>
+                  <button className="text-xs font-bold bg-white text-indigo-600 px-4 py-2 rounded-lg hover:bg-indigo-50 transition-colors">
+                    Check System
+                  </button>
+                </div>
+                {/* Decorative circles */}
+                <div className="absolute top-[-20%] right-[-20%] h-32 w-32 rounded-full bg-white/10 blur-2xl" />
+                <div className="absolute bottom-[-10%] left-[-10%] h-24 w-24 rounded-full bg-purple-500/30 blur-xl" />
+              </div>
+
+            </motion.div>
 
           </div>
-        </div>
+        </motion.div>
       </main>
     </div>
   );

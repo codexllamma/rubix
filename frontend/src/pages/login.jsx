@@ -1,16 +1,16 @@
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Tilt from 'react-parallax-tilt';
-import { motion, useMotionValue, useSpring, useMotionTemplate, useAnimation } from 'framer-motion'; // 1. Import useAnimation
+import { motion, useMotionValue, useSpring, useMotionTemplate, useAnimation } from 'framer-motion';
 import SmokeLogo from '../components/ui/SmokeLogo';
 
 const Login = () => {
   const navigate = useNavigate();
   const cardRef = useRef(null);
 
-  // Animation Controls for the Shake Effect
-  const emailControls = useAnimation(); // 2. Create control for email
-  const passwordControls = useAnimation(); // 3. Create control for password
+  // Animation Controls
+  const usernameControls = useAnimation();
+  const passwordControls = useAnimation();
   
   // Motion Values for Mouse Position
   const mouseX = useMotionValue(0);
@@ -35,12 +35,11 @@ const Login = () => {
     mouseY.set(e.clientY - top);
   };
 
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ username: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // Entrance Animations
   const containerVariants = {
     hidden: { opacity: 0 },
     visible: {
@@ -57,11 +56,10 @@ const Login = () => {
     }
   };
 
-  // 4. Define the Shake Sequence
   const shakeSequence = async (control) => {
     await control.start({
-      x: [0, -10, 10, -10, 10, 0], // Shakes left and right
-      borderColor: ['rgba(255, 255, 255, 0.5)', '#ef4444', 'rgba(255, 255, 255, 0.5)'], // Flashes Red
+      x: [0, -10, 10, -10, 10, 0],
+      borderColor: ['rgba(255, 255, 255, 0.5)', '#ef4444', 'rgba(255, 255, 255, 0.5)'],
       transition: { duration: 0.4 }
     });
   };
@@ -76,14 +74,15 @@ const Login = () => {
     setIsLoading(true);
     setError('');
 
-    // 5. Check fields and trigger specific animations
     let hasError = false;
 
-    if (!formData.email) {
-      shakeSequence(emailControls);
+    // Validate Username
+    if (!formData.username) {
+      shakeSequence(usernameControls);
       hasError = true;
     }
     
+    // Validate Password
     if (!formData.password) {
       shakeSequence(passwordControls);
       hasError = true;
@@ -97,15 +96,20 @@ const Login = () => {
 
     try {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      const email = formData.email.toLowerCase();
-      if (email.includes('student')) navigate('/student');
-      else if (email.includes('proctor')) navigate('/proctor');
-      else navigate('/student');
+      
+      const user = formData.username.trim();
+      const pass = formData.password.trim();
+
+      if (user === 'admin' && pass === 'admin') {
+        navigate('/proctor');
+      } else {
+        // --- CHANGE HERE: Pass state to dashboard ---
+        navigate('/dashboard', { state: { username: user } });
+      }
+
     } catch (err) {
-      setError('Invalid email or password');
-      // Optional: Shake both if login fails
-      shakeSequence(emailControls);
-      shakeSequence(passwordControls);
+      setError('An error occurred');
+      setIsLoading(false);
     } finally {
       setIsLoading(false);
     }
@@ -131,7 +135,6 @@ const Login = () => {
           onMouseMove={handleMouseMove}
           className="group relative p-10 rounded-[35px] overflow-hidden bg-white/30 backdrop-blur-[40px] border border-white/60 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.15)]"
         >
-          {/* Gaze Glow */}
           <motion.div
             className="pointer-events-none absolute -inset-px z-10 opacity-0 transition duration-300 group-hover:opacity-100"
             style={{ background }}
@@ -139,12 +142,10 @@ const Login = () => {
           
           <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-white/40 via-transparent to-transparent pointer-events-none" />
 
-          {/* Logo Section */}
           <div className="text-center mb-8 relative z-20">
             <SmokeLogo />
           </div>
 
-          {/* Form Elements */}
           <motion.form 
             variants={containerVariants}
             initial="hidden"
@@ -152,28 +153,24 @@ const Login = () => {
             onSubmit={handleSubmit} 
             className="relative z-20 space-y-5"
           >
-            {/* Email Input */}
             <motion.div variants={itemVariants} className="space-y-1.5 group/input">
-              <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Email Address</label>
-              {/* Changed to motion.input and added animate prop */}
+              <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Username</label>
               <motion.input
-                animate={emailControls} // Attach control
-                type="email"
-                name="email"
+                animate={usernameControls}
+                type="text"
+                name="username"
                 className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
-                value={formData.email}
+                value={formData.username}
                 onChange={handleChange}
-                placeholder="name@university.edu"
+                placeholder="Enter username"
               />
             </motion.div>
 
-            {/* Password Input */}
             <motion.div variants={itemVariants} className="space-y-1.5 group/input">
               <label className="text-[11px] font-bold text-slate-500 ml-4 uppercase tracking-widest">Password</label>
               <div className="relative">
-                {/* Changed to motion.input and added animate prop */}
                 <motion.input
-                  animate={passwordControls} // Attach control
+                  animate={passwordControls}
                   type={showPassword ? 'text' : 'password'}
                   name="password"
                   className="w-full px-5 py-4 rounded-2xl text-slate-900 text-[15px] font-medium outline-none transition-all duration-300 bg-white/60 border border-white/50 hover:bg-white/90 focus:bg-white focus:border-blue-400/50"
@@ -191,7 +188,6 @@ const Login = () => {
               </div>
             </motion.div>
 
-            {/* Submit Button */}
             <motion.div variants={itemVariants} className="pt-2">
               <motion.button
                 whileHover={{ scale: 1.01 }}
@@ -204,7 +200,6 @@ const Login = () => {
               </motion.button>
             </motion.div>
 
-            {/* Footer */}
             <motion.div variants={itemVariants} className="text-center">
               <a href="#" className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
                 Forgot Password?
