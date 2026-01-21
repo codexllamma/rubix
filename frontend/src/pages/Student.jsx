@@ -34,7 +34,7 @@ function RuleItem({ icon: Icon, title, desc }) {
 const Student = () => {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
-
+  
   const [cameraStatus, setCameraStatus] = useState("Initializing camera...");
   const [cameraReady, setCameraReady] = useState(false);
 
@@ -53,7 +53,7 @@ const Student = () => {
         // Higher resolution for the larger preview
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { width: 1280, height: 720 },
-          audio: false, 
+          audio: true, 
         });
 
         if (!mounted) return;
