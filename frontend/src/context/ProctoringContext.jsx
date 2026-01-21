@@ -5,7 +5,6 @@ const ProctoringContext = createContext(null);
 
 export const ProctoringProvider = ({ children }) => {
   const WS_BASE = import.meta.env.VITE_WS_HOST;
-  const hasSignaledRef = useRef(false);
 
   const socketRef = useRef(null);
   const peerRef = useRef(null);
@@ -192,14 +191,14 @@ export const ProctoringProvider = ({ children }) => {
 
     peerRef.current?.signal(data.signal);
   } catch (e) {
-    console.error("❌ peer.signal failed:", e);
+    console.error("❌ peer.signal() crashed", e);
+    peerRef.current = peer;
   }
-});
-    }
+  });
 };
 
 
-
+  };
 
   const sendEvent = (payload) => {
   try {
@@ -328,6 +327,12 @@ export const ProctoringProvider = ({ children }) => {
         video: { width: 640, height: 480 },
         audio: true,
       });
+
+      console.log(
+  "🎥 STUDENT TRACKS:",
+  stream.getTracks().map((t) => `${t.kind}:${t.readyState}:${t.enabled}`)
+);
+
 
       mediaStreamRef.current = stream;
       videoRef.current.srcObject = stream;
