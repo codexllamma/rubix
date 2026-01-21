@@ -73,18 +73,16 @@ logger.info("🎤 Audio Thread Started")
 # ---------------------------------------------------------
 # 🤖 Models Setup
 # ---------------------------------------------------------
-# 1. YOLO (Phone Detection)
-try:
-    yolo_model = YOLO("yolov8s.pt")  
-    yolo_model.fuse()
-    yolo_model.conf = 0.25
-    yolo_model.iou = 0.45
-    logger.info("✅ YOLO model loaded successfully.")
-except Exception as e:
-    logger.error(f"❌ Failed to load YOLO model: {e}")
-    yolo_model = None
+yolo_model = YOLO("yolov8s.pt")   # use nano for speed
+yolo_model.fuse()
+yolo_model.conf = 0.25
+yolo_model.iou = 0.45
 
-# 2. MediaPipe (Face Mesh)
+YOLO_INTERVAL = 1   # run every 3 frames for speed
+
+# ---------------------------------------------------------
+# 🧠 MediaPipe Setup
+# ---------------------------------------------------------
 mp_face_mesh = mp.solutions.face_mesh
 face_mesh = mp_face_mesh.FaceMesh(
     static_image_mode=False,
