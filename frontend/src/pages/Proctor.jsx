@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Navbar from "../components/Navbar";
-import Peer from "simple-peer";
+import Peer from "simple-peer/simplepeer.min.js";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
