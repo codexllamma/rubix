@@ -9,7 +9,7 @@ export const ProctoringProvider = ({ children }) => {
   const socketRef = useRef(null);
   const peerRef = useRef(null);
   const isProctoringRef = useRef(false);
-
+  const hasSignaledRef = useRef(false);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
 

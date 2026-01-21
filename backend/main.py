@@ -13,6 +13,8 @@ import mediapipe as mp
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
+import threading
+import sounddevice as sd  # Added audio library
 
 # ---------------------------------------------------------
 # ⚙️ Logging & App Setup
@@ -44,6 +46,29 @@ SENSITIVITY_SCALE_PITCH = 0.3
 # YOLO Config
 YOLO_INTERVAL = 3  # Run YOLO every 3 frames to save CPU
 executor = ThreadPoolExecutor(max_workers=4)
+
+# ---------------------------------------------------------
+# 🎤 Audio Input Setup (From bl.py)
+# ---------------------------------------------------------
+voice_active = False
+
+def audio_callback(indata, frames, time_info, status):
+    global voice_active
+    volume = np.linalg.norm(indata)
+    voice_active = volume > AUDIO_THRESHOLD
+
+def start_audio_stream():
+    # Attempt to start audio stream (may fail if no microphone on server)
+    try:
+        with sd.InputStream(callback=audio_callback, blocksize=2048):
+            while True:
+                time.sleep(0.01)
+    except Exception as e:
+        logger.error(f"❌ Audio Stream Failed: {e}")
+
+# Start audio thread immediately
+threading.Thread(target=start_audio_stream, daemon=True).start()
+logger.info("🎤 Audio Thread Started")
 
 # ---------------------------------------------------------
 # 🤖 Models Setup
@@ -178,6 +203,7 @@ def estimate_head_pose(landmarks, w, h):
 # 🧠 AI Processing Logic (The Core)
 # ---------------------------------------------------------
 def process_frame_sync(frame_bytes: bytes, state: StudentState):
+    global voice_active  # Access global audio state
     try:
         # Decode Image
         nparr = np.frombuffer(frame_bytes, np.uint8)
@@ -277,8 +303,10 @@ def process_frame_sync(frame_bytes: bytes, state: StudentState):
             lower = landmarks[14]
             mouth_dist = math.hypot(upper.x - lower.x, upper.y - lower.y)
 
-            # Check if mouth is open AND audio is detected
-            if state.audio_level > AUDIO_THRESHOLD and mouth_dist > MOUTH_THRESHOLD:
+            # Check if mouth is open AND audio is detected (Client-side OR Server-side)
+            is_talking = (state.audio_level > AUDIO_THRESHOLD) or voice_active
+            
+            if is_talking and mouth_dist > MOUTH_THRESHOLD:
                 status_data["risk"] = "HIGH"
                 status_data["msg"] = "TALKING DETECTED"
 

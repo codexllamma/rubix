@@ -27,7 +27,7 @@ import {
 
 import { useProctoring } from "../context/ProctoringContext";
 
-const MAX_STRIKES = 100;
+const MAX_STRIKES = 5;
 
 const Exam = () => {
   const location = useLocation();
