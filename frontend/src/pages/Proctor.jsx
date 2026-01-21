@@ -1,21 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Navbar from "../components/Navbar"; // Assuming this exists
+import Navbar from "../components/Navbar"; 
 import Peer from "simple-peer/simplepeer.min.js";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
   Video,
-  History,
   Trash2,
   User,
   AlertTriangle,
   CheckCircle2,
-  Signal,
-  Eye,
   ShieldAlert,
   Wifi,
   WifiOff,
-  MoreHorizontal,
   Maximize2
 } from "lucide-react";
 
@@ -52,7 +48,7 @@ const LiveVideo = ({ stream }) => {
 
 const Proctor = () => {
   // ---------------------------------------------------------------------------
-  // LOGIC (UNCHANGED)
+  // STATE & REFS
   // ---------------------------------------------------------------------------
   const [isConnected, setIsConnected] = useState(false);
   const [logsByStudent, setLogsByStudent] = useState({}); 
@@ -65,22 +61,11 @@ const Proctor = () => {
   const [livePeers, setLivePeers] = useState({}); 
 
   const WS_BASE = import.meta.env.VITE_WS_HOST;
-  const lastLogRef = useRef({});
+  const lastLogRef = useRef({}); // Prevents duplicate log spam
   
-  const debugRef = useRef({
-    totalMessages: 0,
-    signalMessages: 0,
-    aiMessages: 0,
-    unknownMessages: 0,
-    parseErrors: 0,
-  });
-
-  const DEDUCTIONS = {
-    "phone detect": 0.15,
-    "multiple people": 0.07,
-    "gaze off": 0.025,
-    "talking": 0.06
-  };
+  // ---------------------------------------------------------------------------
+  // WEBRTC & SIGNALING LOGIC
+  // ---------------------------------------------------------------------------
 
   const stopLiveFeed = (studentId) => {
     setLivePeers((prev) => {
@@ -101,6 +86,7 @@ const Proctor = () => {
       delete peersRef.current[studentId];
     }
 
+    // Inform backend/student to stop sending
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(JSON.stringify({ type: "stop_live", target_id: studentId }));
     }
@@ -118,17 +104,14 @@ const Proctor = () => {
   const startLiveFeed = (studentId) => {
     if (!studentId) return;
 
-    setLivePeers((prev) => {
-      const next = { ...prev, [studentId]: true };
-      return next;
-    });
+    setLivePeers((prev) => ({ ...prev, [studentId]: true }));
 
     if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
       return;
     }
 
     if (peersRef.current[studentId]) {
-      return;
+      return; // Already active
     }
 
     const peer = new Peer({
@@ -176,6 +159,10 @@ const Proctor = () => {
     peersRef.current[studentId] = peer;
   };
 
+  // ---------------------------------------------------------------------------
+  // DATA MANAGEMENT
+  // ---------------------------------------------------------------------------
+
   const clearAllLogs = () => {
     lastLogRef.current = {};
     setLogsByStudent({});
@@ -184,7 +171,6 @@ const Proctor = () => {
   };
 
   const clearStudentLogs = (sid) => {
-    // Helper to clear single student logs (added for the UI button)
     setLogsByStudent(prev => {
         const copy = {...prev};
         delete copy[sid];
@@ -198,12 +184,17 @@ const Proctor = () => {
     if(selectedStudentId === sid) setSelectedStudentId(null);
   }
 
+  // ---------------------------------------------------------------------------
+  // WEBSOCKET HANDLER
+  // ---------------------------------------------------------------------------
+
   useEffect(() => {
     let isMounted = true;
     if (!WS_BASE) {
       console.error("❌ Missing VITE_WS_HOST in .env");
       return;
     }
+
     const socket = new WebSocket(`${WS_BASE}/ws/proctor`);
     socketRef.current = socket;
 
@@ -215,14 +206,12 @@ const Proctor = () => {
 
     socket.onmessage = (event) => {
       if (!isMounted) return;
-      debugRef.current.totalMessages += 1;
 
       try {
         const data = JSON.parse(event.data);
 
         // 1. Handle Signaling (WebRTC)
         if (data.type === "signal") {
-          debugRef.current.signalMessages += 1;
           const senderId = data.sender_id;
           const targetPeer = peersRef.current[senderId];
           if (targetPeer && data.signal) {
@@ -231,66 +220,61 @@ const Proctor = () => {
           return;
         }
 
-        // Expanded Field Detection
-        const detectionText = 
-            data.value || 
-            data.status || 
-            data.message || 
-            data.label || 
-            data.class || 
-            data.prediction ||
-            "Unknown";
-
         // 2. Handle AI Logs & Trust Score
-        if (data.student_id && detectionText !== "Unknown") {
+        // Python sends: { student_id, value, risk, snapshot }
+        if (data.student_id && data.value) {
           const studentId = data.student_id;
-          
-          if (lastLogRef.current[studentId] === detectionText) return; 
-          
-          lastLogRef.current[studentId] = detectionText;
-          debugRef.current.aiMessages += 1;
+          const messageText = data.value;
+
+          // Prevent Duplicate Logs (spam throttling from frontend side)
+          if (lastLogRef.current[studentId] === messageText && data.risk !== "HIGH") {
+             // We allow repeats if it's HIGH risk to emphasize urgency, 
+             // otherwise throttle identical consecutive messages
+             return; 
+          }
+          lastLogRef.current[studentId] = messageText;
           
           const newLog = {
-            ...data,
             id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2),
-            value: detectionText,
+            value: messageText,
             risk: data.risk || "LOW",
+            snapshot: data.snapshot || null,
             timestamp: new Date().toLocaleTimeString(),
           };
 
           setLogsByStudent((prev) => {
             const list = prev[studentId] || [];
+            // Keep last 50 logs per student
             return {
               ...prev,
               [studentId]: [newLog, ...list].slice(0, 50),
             };
           });
 
-          // --- SCORING LOGIC UPDATED ---
+          // --- TRUST SCORE ALGORITHM (Matches Python Logic) ---
           setStudents((prev) => {
             const old = prev[studentId] || { count: 0, score: 1 };
-            const logLower = detectionText.toLowerCase();
+            const logLower = messageText.toLowerCase();
             let deduction = 0;
 
-            // 1. Mobile/Phone -> 25%
-            if (logLower.includes("phone") || logLower.includes("mobile") || logLower.includes("cell")) {
-              deduction = 0.25;
+            // Align these checks with main.py "msg" fields
+            if (logLower.includes("phone")) {
+              deduction = 0.25; // 25% Penalty for Phone
             } 
-            // 2. Candidate Missing -> 15%
-            else if (logLower.includes("missing") || logLower.includes("no face") || logLower.includes("not found")) {
-                deduction = 0.15;
+            else if (logLower.includes("missing") || logLower.includes("candidate missing")) {
+                deduction = 0.15; // 15% Penalty for Missing
             } 
-            // 3. Multiple Faces -> 10%
-            else if (logLower.includes("multiple") || logLower.includes("person") || logLower.includes("people")) {
-                deduction = 0.10;
+            else if (logLower.includes("multiple") || logLower.includes("multiple faces")) {
+                deduction = 0.10; // 10% Penalty for Multiple People
             } 
-            // 4. Talking -> 5%
-            else if (logLower.includes("talking") || logLower.includes("voice") || logLower.includes("speech") || logLower.includes("audio")) {
-                deduction = 0.05;
+            else if (logLower.includes("talking")) {
+                deduction = 0.05; // 5% Penalty for Talking
             }
-            // 5. NEW: Gaze Off Screen -> 5%
-            else if (logLower.includes("gaze") || logLower.includes("looking") || logLower.includes("eyes") || logLower.includes("screen")) {
-                deduction = 0.05;
+            else if (logLower.includes("looking away")) {
+                deduction = 0.05; // 5% Penalty for Looking Away
+            }
+            else if (logLower.includes("violation")) {
+                deduction = 0.10; // Generic Tab/Window violation
             }
 
             const currentScore = old.score !== undefined ? old.score : 1.0;
@@ -308,10 +292,10 @@ const Proctor = () => {
             };
           });
 
+          // Auto-select first student if none selected
           if (!selectedStudentId) {
             setSelectedStudentId(studentId);
           }
-          return;
         }
 
       } catch (err) {
@@ -330,27 +314,37 @@ const Proctor = () => {
         try { p.destroy(); } catch {}
       });
     };
-  }, [WS_BASE]);
+  }, [WS_BASE, selectedStudentId]);
+
+  // ---------------------------------------------------------------------------
+  // SORTING & DERIVED STATE
+  // ---------------------------------------------------------------------------
 
   const studentList = useMemo(() => {
     const ids = Object.keys(students);
     return ids.sort((a, b) => {
-      const ra = students[a]?.lastRisk === "HIGH" ? 1 : 0;
-      const rb = students[b]?.lastRisk === "HIGH" ? 1 : 0;
-      if (ra !== rb) return rb - ra;
-      return (students[b]?.count || 0) - (students[a]?.count || 0);
+      const sA = students[a];
+      const sB = students[b];
+      
+      // Sort by Risk (HIGH first)
+      const rA = sA?.lastRisk === "HIGH" ? 1 : 0;
+      const rB = sB?.lastRisk === "HIGH" ? 1 : 0;
+      if (rA !== rB) return rB - rA;
+
+      // Then by lowest score
+      return (sA?.score || 1) - (sB?.score || 1);
     });
   }, [students]);
 
   const selectedLogs = selectedStudentId ? logsByStudent[selectedStudentId] || [] : [];
 
   // ---------------------------------------------------------------------------
-  // UI RENDER (VISION OS THEME)
+  // UI RENDER
   // ---------------------------------------------------------------------------
 
   return (
     <div className="flex h-screen bg-[#F3F4F6] overflow-hidden font-sans relative">
-      {/* Ambient Background Blobs */}
+      {/* Background Ambience */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-[-10%] left-[-5%] w-[800px] h-[800px] bg-blue-200/40 rounded-full blur-[120px]" />
         <div className="absolute bottom-[-10%] right-[-5%] w-[600px] h-[600px] bg-indigo-200/40 rounded-full blur-[120px]" />
@@ -360,10 +354,10 @@ const Proctor = () => {
 
       <main className="relative z-10 flex-1 pt-24 pb-6 px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-[400px_1fr] gap-8 max-w-[1920px] mx-auto w-full h-full">
         
-        {/* --- LEFT PANEL: CONTROL & STUDENTS --- */}
+        {/* --- LEFT PANEL: LIST --- */}
         <section className="flex flex-col gap-6 h-full overflow-hidden">
           
-          {/* Header Card */}
+          {/* Header */}
           <div className="shrink-0 bg-white/70 backdrop-blur-2xl rounded-[2rem] border border-white/50 shadow-sm p-6">
             <div className="flex justify-between items-center mb-4">
                 <div>
@@ -515,7 +509,7 @@ const Proctor = () => {
           </div>
         </section>
 
-        {/* --- RIGHT PANEL: AUDIT LOGS --- */}
+        {/* --- RIGHT PANEL: DETAILED LOGS --- */}
         <section className="h-full flex flex-col bg-white/60 backdrop-blur-2xl rounded-[2.5rem] border border-white/50 shadow-xl overflow-hidden relative">
              
              {/* Logs Header */}
