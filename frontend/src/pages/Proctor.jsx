@@ -283,7 +283,7 @@ const Proctor = () => {
             return {
               ...prev,
               [studentId]: {
-                lastRisk: newLog.risk,
+                lastRisk: riskLevel,
                 lastValue: newLog.value,
                 lastSeen: newLog.timestamp,
                 count: (old.count || 0) + 1,
@@ -581,7 +581,14 @@ const Proctor = () => {
 
 // --- Sub-Component: Log Item ---
 const LogItem = ({ log }) => {
-  const isHighRisk = log.risk === "HIGH";
+  // ✅ FIXED LOGIC: Added 'missing', 'face', 'gaze' to high risk red list
+  const val = log.value.toLowerCase();
+  const isHighRisk = val.includes("phone") || 
+                     val.includes("multiple") || 
+                     val.includes("talking") ||
+                     val.includes("missing") ||
+                     val.includes("no face") ||
+                     val.includes("gaze");
 
   return (
     <motion.div
