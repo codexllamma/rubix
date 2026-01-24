@@ -26,7 +26,7 @@ const RubixParticles = (props) => {
       <Points ref={ref} positions={sphere} stride={3} frustumCulled={false} {...props}>
         <PointMaterial
           transparent
-          color="#4f46e5" // Indigo-600 color to match your theme
+          color="#4f46e5" // Indigo-600 color to match our theme
           size={0.005}
           sizeAttenuation={true}
           depthWrite={false}
@@ -51,7 +51,7 @@ const Scene3D = ({ showLogin }) => {
           rotationIntensity={1} // XYZ rotation intensity
           floatIntensity={2} // Up/down float intensity
         >
-           {/* Replace this with any 3D model you want later */}
+           {/* 3D Model */}
            <RubixParticles /> 
         </Float>
 
