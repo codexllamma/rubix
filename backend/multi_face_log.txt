@@ -1,0 +1,11 @@
+[2026-01-19 04:13:01] Additional face detected. Total faces: 2
+[2026-01-19 04:13:02] Additional face detected. Total faces: 2
+[2026-01-19 04:13:03] Additional face detected. Total faces: 2
+[2026-01-19 04:15:34] Additional face detected. Cooldown started (20s). Faces: 2
+
+[2026-01-19 07:13:00] Additional face detected. Cooldown started (20s). Faces: 2
+[2026-01-19 07:13:04] Additional face detected. Cooldown started (20s). Faces: 2
+[2026-01-19 07:17:04] Additional face detected. Cooldown started (20s). Faces: 2
+[2026-01-19 19:11:03] Additional face detected. Total faces: 2
+[2026-01-19 19:11:03] Additional face detected. Total faces: 2
+[2026-01-19 19:11:04] Additional face detected. Total faces: 2
