@@ -1,79 +1,27 @@
-import yfinance as yf
-import pandas as pd
-import os
+barker_code="10110111000"
 
-TICKERS = ["AAPL", "MSFT", "TSLA", "NVDA", "KO", "JPM", "XOM", "SPY"]
+data_bits=input('Enter data bits ')
+encoded_bits=""
 
-START = "2006-01-01"
-END = "2024-12-31"
+for bit in data_bits:
+    for chip in barker_code:
+        encoded_bits+=str(int(bit)^int(chip))
 
-os.makedirs("ohlcv_data", exist_ok=True)
+print("Spread Spectrum: ",encoded_bits)
+print("Receiver side ")
+recovered_bits=""
+for i in range(0,len(encoded_bits),11):
+    block=encoded_bits[i:i+11]
+    decoded_block=""
+    for j in range(11):
+        decoded_block+=str(int(barker_code[j])^int(block[j]))
+    if decoded_block.count(("1"))>decoded_block.count(("0")):
+        recovered_bits+="1"
+    else:
+        recovered_bits+="0"
 
-def download_ticker(ticker):
-    print(f"\nDownloading {ticker}...")
-    
-    df = yf.download(
-        ticker,
-        start=START,
-        end=END,
-        interval="1d",
-        auto_adjust=True
-    ).reset_index()
-
-    # Fix multi-index column issue
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = df.columns.droplevel(0)
-
-    df = df[["Date", "Open", "High", "Low", "Close", "Volume"]]
-
-    path = f"ohlcv_data/{ticker}.csv"
-    df.to_csv(path, index=False)
-    print(f"Saved -> {path}")
-
-    return df
-
-
-all_data = {}
-import yfinance as yf
-import pandas as pd
-import os
-
-TICKERS = ["AAPL", "MSFT", "TSLA", "NVDA", "KO", "JPM", "XOM", "SPY"]
-START = "2006-01-01"
-END = "2024-12-31"
-
-os.makedirs("ohlcv_data", exist_ok=True)
-
-def download_ticker(ticker):
-    print(f"\nDownloading {ticker}...")
-
-    df = yf.download(
-        ticker,
-        start=START,
-        end=END,
-        interval="1d",
-        auto_adjust=True,
-        group_by='column'
-    )
-
-    # Flatten columns if multi-index
-    if isinstance(df.columns, pd.MultiIndex):
-        df.columns = df.columns.get_level_values(0)
-
-    df = df.reset_index()
-
-    df = df[["Date", "Open", "High", "Low", "Close", "Volume"]]
-
-    path = f"ohlcv_data/{ticker}.csv"
-    df.to_csv(path, index=False)
-    print(f"Saved -> {path}")
-
-for t in TICKERS:
-    download_ticker(t)
-
-print("\nAll CSVs saved inside 'ohlcv_data/'")
-
-for t in TICKERS:
-    all_data[t] = download_ticker(t)
-
-print("\nAll CSVs saved inside 'ohlcv_data/' folder.")
+print("Recovered bits: ",recovered_bits)
+if(data_bits==recovered_bits):
+    print("Same as transmitted")
+else:
+    print("Error")
